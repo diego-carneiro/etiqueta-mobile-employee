@@ -1,0 +1,81 @@
+import { Stack, useRouter, useSegments } from "expo-router";
+import { QueryClientProvider } from "@tanstack/react-query";
+import * as SplashScreen from "expo-splash-screen";
+import { useEffect, useState, useCallback } from "react";
+import { View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+
+import { queryClient } from "../src/api/queryClient";
+import { authStorage } from "../src/api/authStorage";
+import Splash from "./Splash";
+
+SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const router = useRouter();
+  const segments = useSegments();
+
+  useEffect(() => {
+    async function prepare() {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      } finally {
+        setReady(true);
+      }
+    }
+
+    prepare();
+  }, []);
+
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+
+    async function syncAuthWithRoute() {
+      try {
+        const token = await authStorage.getToken();
+        const isAuthenticated = !!token;
+        const inAuthGroup = segments[0] === "(auth)";
+
+        if (!isAuthenticated && !inAuthGroup) {
+          router.replace("/(auth)/login");
+          return;
+        }
+
+        if (isAuthenticated && inAuthGroup) {
+          router.replace("/(tabs)/home");
+          return;
+        }
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    }
+
+    syncAuthWithRoute();
+  }, [ready, segments, router]);
+
+  const onLayoutRootView = useCallback(async () => {
+    if (ready && !isCheckingAuth) {
+      await SplashScreen.hideAsync();
+    }
+  }, [ready, isCheckingAuth]);
+
+  if (!ready || isCheckingAuth) {
+    return <Splash />;
+  }
+
+  return (
+    <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="dark" />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        </Stack>
+      </QueryClientProvider>
+    </View>
+  );
+}
