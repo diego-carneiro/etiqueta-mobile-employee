@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# manuais e apresentações (não vão para o repositório nem para o EAS)
+*.pdf
+/docs
