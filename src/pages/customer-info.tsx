@@ -5,20 +5,24 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   BorderRadius,
   Colors,
+  Fonts,
   FontSizes,
-  FontWeights,
-  Shadows,
   Spacing,
+  StatusColors,
 } from "@/src/constants/Styles";
+import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
-import type { Label, LabelItem } from "@/src/api/services/labelsService";
+import type { Label } from "@/src/api/services/labelsService";
+import { formatDate, getOilSpecs } from "@/src/utils/format";
+import { Button } from "@/components/ui/Button";
+
+const DAY_MS = 1000 * 60 * 60 * 24;
 
 const getParamValue = (value: string | string[] | undefined, fallback: string) => {
   if (Array.isArray(value)) {
@@ -28,20 +32,42 @@ const getParamValue = (value: string | string[] | undefined, fallback: string) =
   return value ?? fallback;
 };
 
-const allItems = (labels: Label[]): LabelItem[] =>
-  labels.flatMap((label) => label.itemsApplied ?? []);
+const startOfDay = (time: number) => {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+};
 
-const describeItems = (items: LabelItem[]) =>
-  items
-    .map((item) => item.maintenanceTypeName)
+const describeItems = (label: Label) =>
+  (label.itemsApplied ?? [])
+    .map(getMaintenanceTypeLabel)
     .filter((name): name is string => !!name)
     .join(" / ");
 
-const formatDate = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "--/--/----";
-  return date.toLocaleDateString("pt-BR");
+type RingStatus = "ok" | "warning" | "expired" | "pending";
+
+/**
+ * Regra do anel:
+ * - azul: pendente (veículo sem etiqueta registrada / sem data de próxima troca)
+ * - vermelho: vencido
+ * - laranja: até 9 dias
+ * - verde: 10 dias ou mais
+ */
+const getRingStatus = (days: number | null): RingStatus => {
+  if (days === null) return "pending";
+  if (days < 0) return "expired";
+  if (days <= 9) return "warning";
+  return "ok";
 };
+
+const RING_LABEL: Record<RingStatus, string> = {
+  ok: "EM DIA",
+  warning: "AVISO",
+  expired: "VENCIDO",
+  pending: "PENDENTE",
+};
+
+const pluralDays = (n: number) => (n === 1 ? "1 DIA" : `${n} DIAS`);
 
 export default function CustomerInfoPage() {
   const router = useRouter();
@@ -65,15 +91,15 @@ export default function CustomerInfoPage() {
     );
   }, [vehicle]);
 
-  const latestSpecs = useMemo(() => {
-    const items = sortedLabels[0]?.itemsApplied ?? [];
-    return items[0] ?? null;
-  }, [sortedLabels]);
+  const latestSpecs = useMemo(
+    () => getOilSpecs(sortedLabels[0]?.itemsApplied?.[0]),
+    [sortedLabels],
+  );
 
+  // Dias até a próxima troca mais próxima, considerando só a etiqueta mais
+  // recente (as anteriores já foram substituídas por ela). Negativo = vencido.
   const daysToNextChange = useMemo(() => {
-    const items = allItems(sortedLabels).filter((item) => !item.isExpired);
-    if (items.length === 0) return null;
-
+    const items = sortedLabels[0]?.itemsApplied ?? [];
     const nextDates = items
       .map((item) => new Date(item.nextChangeDate).getTime())
       .filter((time) => !Number.isNaN(time));
@@ -81,16 +107,34 @@ export default function CustomerInfoPage() {
     if (nextDates.length === 0) return null;
 
     const soonest = Math.min(...nextDates);
-    const diffMs = soonest - Date.now();
-    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+    return Math.round((startOfDay(soonest) - startOfDay(Date.now())) / DAY_MS);
   }, [sortedLabels]);
+
+  const ringStatus = getRingStatus(daysToNextChange);
+  const ringColor = StatusColors[ringStatus];
+
+  const ringValue =
+    daysToNextChange === null
+      ? "—"
+      : daysToNextChange === 0
+        ? "HOJE"
+        : pluralDays(Math.abs(daysToNextChange));
+
+  const ringCaption =
+    ringStatus === "pending"
+      ? "NENHUMA ETIQUETA REGISTRADA"
+      : ringStatus === "expired"
+        ? "DE ATRASO NA MANUTENÇÃO"
+        : daysToNextChange === 0
+          ? "É O DIA DA PRÓXIMA MANUTENÇÃO"
+          : "PARA A PRÓXIMA MANUTENÇÃO";
 
   const timelineEntries = useMemo(
     () =>
       sortedLabels.slice(0, 3).map((label) => ({
         id: label.id,
         date: formatDate(label.createdAt),
-        description: describeItems(label.itemsApplied ?? []) || "Etiqueta lançada",
+        description: describeItems(label) || "Etiqueta registrada",
       })),
     [sortedLabels],
   );
@@ -110,11 +154,7 @@ export default function CustomerInfoPage() {
 
     router.push({
       pathname: "/vehicle/label",
-      params: {
-        vehicleId,
-        licensePlate,
-        model: vehicle?.model ?? "",
-      },
+      params: { vehicleId, licensePlate },
     });
   };
 
@@ -136,42 +176,41 @@ export default function CustomerInfoPage() {
           <Text style={styles.plateBadgeText}>{licensePlate}</Text>
         </View>
 
-        <View style={styles.badgeRow}>
-          <View style={styles.pillLight}>
-            <Text style={styles.pillLightText}>{customerName}</Text>
+        <View style={styles.infoRow}>
+          <View style={styles.infoBox}>
+            <Text style={styles.infoLabel}>Cliente</Text>
+            <Text style={styles.infoValue}>{customerName}</Text>
           </View>
-          <View style={styles.pillLight}>
-            <Text style={styles.pillLightText}>
-              {vehicle ? `${vehicle.model} ${vehicle.year}` : "—"}
+          <View style={styles.infoBox}>
+            <Text style={styles.infoLabel}>Veículo</Text>
+            <Text style={styles.infoValue}>
+              {vehicle ? `${vehicle.model} ${vehicle.year}`.trim() : "—"}
             </Text>
           </View>
         </View>
 
-        {latestSpecs && (
+        {latestSpecs.length > 0 && (
           <View style={styles.badgeRow}>
-            {[latestSpecs.brand, latestSpecs.viscosity, latestSpecs.composition, latestSpecs.packageType]
-              .filter((value): value is string => !!value)
-              .map((value) => (
-                <View key={value} style={styles.pillDark}>
-                  <Text style={styles.pillDarkText}>{value}</Text>
-                </View>
-              ))}
+            {latestSpecs.map((value) => (
+              <View key={value} style={styles.specPill}>
+                <Text style={styles.specPillText}>{value}</Text>
+              </View>
+            ))}
           </View>
         )}
 
-        {daysToNextChange !== null && (
-          <View style={styles.counterCircleOuter}>
-            <View style={styles.counterCircleInner}>
-              <Text style={styles.counterLabel}>AVISO</Text>
-              <Text style={styles.counterValue}>
-                {Math.max(daysToNextChange, 0)} DIAS
-              </Text>
-              <Text style={styles.counterCaption}>
-                PARA A PRÓXIMA MANUTENÇÃO
-              </Text>
-            </View>
+        <View
+          style={[
+            styles.counterCircleOuter,
+            { backgroundColor: ringColor, shadowColor: ringColor },
+          ]}
+        >
+          <View style={styles.counterCircleInner}>
+            <Text style={styles.counterLabel}>{RING_LABEL[ringStatus]}</Text>
+            <Text style={styles.counterValue}>{ringValue}</Text>
+            <Text style={styles.counterCaption}>{ringCaption}</Text>
           </View>
-        )}
+        </View>
 
         {timelineEntries.length > 0 && (
           <View style={styles.timeline}>
@@ -182,7 +221,8 @@ export default function CustomerInfoPage() {
                   <View style={styles.timelineLine} />
                 )}
                 <Text style={styles.timelineText}>
-                  {entry.date}: {entry.description}
+                  <Text style={styles.timelineDate}>{entry.date}: </Text>
+                  {entry.description}
                 </Text>
               </View>
             ))}
@@ -191,13 +231,12 @@ export default function CustomerInfoPage() {
       </ScrollView>
 
       <View style={styles.bottomActions}>
-        <TouchableOpacity style={styles.primaryButton} onPress={handleOpenHistory}>
-          <Text style={styles.primaryButtonText}>Histórico completo</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.secondaryButton} onPress={handleNewLabel}>
-          <Text style={styles.secondaryButtonText}>Nova etiqueta</Text>
-        </TouchableOpacity>
+        <Button title="Nova etiqueta" onPress={handleNewLabel} />
+        <Button
+          title="Histórico completo"
+          variant="secondary"
+          onPress={handleOpenHistory}
+        />
       </View>
     </View>
   );
@@ -224,16 +263,36 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: Colors.border,
+    backgroundColor: Colors.cardBg,
     borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     marginBottom: Spacing.md,
   },
   plateBadgeText: {
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.lg,
     letterSpacing: 2,
-    color: Colors.textPrimary,
+    color: Colors.badgeDark,
+  },
+  infoRow: {
+    flexDirection: "row",
+    gap: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  infoBox: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: FontSizes.xs,
+    color: Colors.textSecondary,
+    marginBottom: 2,
+  },
+  infoValue: {
+    fontFamily: Fonts.headingSemibold,
+    fontSize: FontSizes.md,
+    color: Colors.badgeDark,
   },
   badgeRow: {
     flexDirection: "row",
@@ -241,38 +300,31 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.sm,
   },
-  pillLight: {
-    backgroundColor: Colors.badgeNeutral,
-    borderRadius: BorderRadius.full,
+  specPill: {
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs + 2,
   },
-  pillLightText: {
+  specPillText: {
+    fontFamily: Fonts.headingSemibold,
     fontSize: FontSizes.sm,
-    fontWeight: FontWeights.medium,
-    color: Colors.textPrimary,
-  },
-  pillDark: {
-    backgroundColor: Colors.badgeDark,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  pillDarkText: {
-    fontSize: FontSizes.xs,
-    fontWeight: FontWeights.semibold,
-    color: Colors.cardBg,
+    color: Colors.primary,
   },
   counterCircleOuter: {
     alignSelf: "center",
     width: 200,
     height: 200,
     borderRadius: 100,
-    backgroundColor: Colors.secondary,
     alignItems: "center",
     justifyContent: "center",
     marginVertical: Spacing.xl,
-    ...Shadows.counter,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 12,
   },
   counterCircleInner: {
     width: 172,
@@ -284,21 +336,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   counterLabel: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.cardBg,
     fontSize: FontSizes.xs,
-    fontWeight: FontWeights.semibold,
     letterSpacing: 1,
   },
   counterValue: {
+    fontFamily: Fonts.heading,
     color: Colors.cardBg,
     fontSize: FontSizes.xxxl,
-    fontWeight: FontWeights.bold,
     marginVertical: 4,
   },
   counterCaption: {
+    fontFamily: Fonts.bodySemibold,
     color: Colors.cardBg,
     fontSize: 10,
-    fontWeight: FontWeights.semibold,
     textAlign: "center",
     paddingHorizontal: Spacing.md,
   },
@@ -329,35 +381,16 @@ const styles = StyleSheet.create({
   },
   timelineText: {
     flex: 1,
+    fontFamily: Fonts.body,
     fontSize: FontSizes.sm,
     color: Colors.textPrimary,
+  },
+  timelineDate: {
+    fontFamily: Fonts.headingSemibold,
+    color: Colors.badgeDark,
   },
   bottomActions: {
     gap: Spacing.sm,
     paddingBottom: Spacing.sm,
-  },
-  primaryButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-    ...Shadows.button,
-  },
-  primaryButtonText: {
-    color: Colors.cardBg,
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
-  },
-  secondaryButton: {
-    backgroundColor: Colors.success,
-    borderRadius: BorderRadius.md,
-    paddingVertical: Spacing.md,
-    alignItems: "center",
-    ...Shadows.button,
-  },
-  secondaryButtonText: {
-    color: Colors.cardBg,
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
   },
 });

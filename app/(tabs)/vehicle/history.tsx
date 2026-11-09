@@ -8,14 +8,10 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Colors, FontSizes, FontWeights, Shadows, Spacing, BorderRadius } from "@/src/constants/Styles";
+import { ChevronRight } from "lucide-react-native";
+import { Colors, Fonts, FontSizes, Shadows, Spacing, BorderRadius } from "@/src/constants/Styles";
 import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
-
-const formatDate = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "--/--/----";
-  return date.toLocaleDateString("pt-BR");
-};
+import { formatDate, formatKm } from "@/src/utils/format";
 
 export default function VehicleHistoryScreen() {
   const router = useRouter();
@@ -53,7 +49,7 @@ export default function VehicleHistoryScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {sorted.length === 0 ? (
-          <Text style={styles.emptyText}>Nenhuma etiqueta lançada para este veículo.</Text>
+          <Text style={styles.emptyText}>Nenhuma etiqueta registrada para este veículo.</Text>
         ) : (
           sorted.map((label) => (
             <TouchableOpacity
@@ -62,14 +58,20 @@ export default function VehicleHistoryScreen() {
               activeOpacity={0.7}
               onPress={() =>
                 router.push({
-                  pathname: "/vehicle/label",
+                  pathname: "/vehicle/label-detail",
                   params: { vehicleId, licensePlate, labelId: label.id },
                 })
               }
             >
-              <Text style={styles.rowText}>
-                {formatDate(label.createdAt)} loja {label.companyName ?? "—"}
-              </Text>
+              <View style={styles.rowInfo}>
+                <Text style={styles.rowDate}>
+                  {formatDate(label.createdAt)} · {formatKm(label.mileage)}
+                </Text>
+                <Text style={styles.rowStore}>
+                  Loja {label.companyName ?? "—"}
+                </Text>
+              </View>
+              <ChevronRight size={20} color={Colors.textLight} />
             </TouchableOpacity>
           ))
         )}
@@ -96,23 +98,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: BorderRadius.md,
+    backgroundColor: Colors.cardBg,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     marginBottom: Spacing.lg,
   },
   plateBadgeText: {
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.lg,
     letterSpacing: 2,
-    color: Colors.textPrimary,
+    color: Colors.badgeDark,
   },
   emptyText: {
+    fontFamily: Fonts.body,
     color: Colors.textSecondary,
     fontSize: FontSizes.sm,
     textAlign: "center",
     marginTop: Spacing.xl,
   },
   row: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: Colors.cardBg,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
@@ -122,8 +128,18 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     ...Shadows.card,
   },
-  rowText: {
+  rowInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  rowDate: {
+    fontFamily: Fonts.headingSemibold,
+    fontSize: FontSizes.md,
+    color: Colors.badgeDark,
+  },
+  rowStore: {
+    fontFamily: Fonts.body,
     fontSize: FontSizes.sm,
-    color: Colors.textPrimary,
+    color: Colors.textSecondary,
   },
 });

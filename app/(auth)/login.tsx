@@ -9,17 +9,18 @@ import {
   Platform,
   Image,
   Alert,
-  ActivityIndicator,
   Keyboard,
 } from "react-native";
 import {
   Colors,
   Spacing,
   BorderRadius,
+  Fonts,
   FontSizes,
-  FontWeights,
   Shadows,
 } from "@/src/constants/Styles";
+import { getApiErrorMessage } from "@/src/api/errors";
+import { Button } from "@/components/ui/Button";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
 import { useRouter } from "expo-router";
 
@@ -57,9 +58,12 @@ export default function LoginScreen() {
       });
       router.replace("/(tabs)/home");
     } catch (error: any) {
-      const message =
-        error?.response?.data?.message ?? "Não foi possível realizar login.";
-      Alert.alert("Erro no login", message);
+      Alert.alert(
+        "Erro no login",
+        error?.response?.status === 401
+          ? "E-mail ou senha incorretos."
+          : getApiErrorMessage(error, "Não foi possível realizar login."),
+      );
     }
   };
 
@@ -121,20 +125,7 @@ export default function LoginScreen() {
             <Text style={styles.forgotPasswordText}>Esqueceu a senha?</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[
-              styles.loginButton,
-              isLoading && styles.loginButtonDisabled,
-            ]}
-            onPress={handleLogin}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator color={Colors.cardBg} />
-            ) : (
-              <Text style={styles.loginButtonText}>Entrar</Text>
-            )}
-          </TouchableOpacity>
+          <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
         </View>
 
       </View>
@@ -186,6 +177,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     borderRadius: BorderRadius.md,
     padding: Spacing.md,
+    fontFamily: Fonts.body,
     fontSize: FontSizes.md,
     color: Colors.textPrimary,
     borderWidth: 1,
@@ -199,22 +191,7 @@ const styles = StyleSheet.create({
   forgotPasswordText: {
     fontSize: FontSizes.sm,
     color: Colors.primary,
-    fontWeight: FontWeights.semibold,
+    fontFamily: Fonts.bodySemibold,
   },
 
-  loginButton: {
-    backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    alignItems: "center",
-    ...Shadows.button,
-  },
-  loginButtonDisabled: {
-    opacity: 0.6,
-  },
-  loginButtonText: {
-    color: Colors.cardBg,
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
-  },
 });

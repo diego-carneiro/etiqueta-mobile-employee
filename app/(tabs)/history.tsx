@@ -11,20 +11,15 @@ import { useRouter } from "expo-router";
 import {
   BorderRadius,
   Colors,
+  Fonts,
   FontSizes,
-  FontWeights,
   Shadows,
   Spacing,
 } from "@/src/constants/Styles";
 import { authStorage } from "@/src/api/authStorage";
 import { useEmployeeLabelsInfinite } from "@/src/api/hooks/useLabels";
 import type { Label } from "@/src/api/services/labelsService";
-
-const formatDate = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "--/--/----";
-  return date.toLocaleDateString("pt-BR");
-};
+import { formatDate } from "@/src/utils/format";
 
 export default function HistoryScreen() {
   const router = useRouter();
@@ -53,7 +48,7 @@ export default function HistoryScreen() {
       activeOpacity={0.7}
       onPress={() =>
         router.push({
-          pathname: "/vehicle/label",
+          pathname: "/vehicle/label-detail",
           params: {
             vehicleId: item.vehicleId,
             licensePlate: item.vehicleLicensePlate ?? "",
@@ -90,7 +85,7 @@ export default function HistoryScreen() {
           }
         }}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>Nenhuma etiqueta lançada ainda.</Text>
+          <Text style={styles.emptyText}>Nenhuma etiqueta registrada ainda.</Text>
         }
         ListFooterComponent={
           isFetchingNextPage ? (
@@ -122,6 +117,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
   },
   emptyText: {
+    fontFamily: Fonts.body,
     color: Colors.textSecondary,
     fontSize: FontSizes.sm,
     textAlign: "center",
@@ -143,13 +139,13 @@ const styles = StyleSheet.create({
   rowDate: {
     fontSize: FontSizes.sm,
     color: Colors.textSecondary,
-    fontWeight: FontWeights.medium,
+    fontFamily: Fonts.bodyMedium,
   },
   rowPlate: {
     fontSize: FontSizes.md,
-    color: Colors.textPrimary,
-    fontWeight: FontWeights.bold,
-    letterSpacing: 1,
+    color: Colors.badgeDark,
+    fontFamily: Fonts.heading,
+    letterSpacing: 1.5,
   },
   footerLoading: {
     marginVertical: Spacing.md,

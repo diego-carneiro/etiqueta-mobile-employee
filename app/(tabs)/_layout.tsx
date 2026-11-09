@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { Home, Calendar, User } from "lucide-react-native";
-import { Colors, IconSizes } from "@/src/constants/Styles";
+import { Colors, Fonts, IconSizes } from "@/src/constants/Styles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabLayout() {
@@ -22,7 +22,7 @@ export default function TabLayout() {
         },
         tabBarLabelStyle: {
           fontSize: 12,
-          fontWeight: "600",
+          fontFamily: Fonts.bodySemibold,
           marginTop: 4,
         },
         tabBarIconStyle: {
@@ -82,6 +82,13 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="vehicle/label"
+        options={{
+          href: null,
+        }}
+      />
+
+      <Tabs.Screen
+        name="vehicle/label-detail"
         options={{
           href: null,
         }}

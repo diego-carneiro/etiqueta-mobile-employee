@@ -16,12 +16,14 @@ import {
   Colors,
   Spacing,
   BorderRadius,
+  Fonts,
   FontSizes,
-  FontWeights,
   Shadows,
   IconSizes,
 } from "@/src/constants/Styles";
 import { useRouter } from "expo-router";
+import Constants from "expo-constants";
+import { Button } from "@/components/ui/Button";
 import { authStorage } from "@/src/api/authStorage";
 import {
   useEmployeeById,
@@ -192,7 +194,7 @@ export default function ProfileScreen() {
             <View style={styles.statDivider} />
 
             <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Números de etiquetas</Text>
+              <Text style={styles.statLabel}>Etiquetas emitidas</Text>
               <Text style={styles.statValue}>
                 {labelsPage?.totalCount ?? "—"}
               </Text>
@@ -212,17 +214,20 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.bottomActions}>
-          <TouchableOpacity
-            style={styles.logoutButton}
+          <Button
+            title="Sair do perfil"
+            variant="secondary"
             onPress={handleLogoutPress}
-          >
-            <LogOut
-              color={Colors.cardBg}
-              size={IconSizes.md}
-              strokeWidth={2.5}
-            />
-            <Text style={styles.logoutText}>Sair do perfil</Text>
-          </TouchableOpacity>
+            icon={
+              <LogOut color={Colors.primary} size={IconSizes.sm} strokeWidth={2.5} />
+            }
+          />
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.versionText}>
+            Versão {Constants.expoConfig?.version ?? "—"}
+          </Text>
         </View>
       </ScrollView>
 
@@ -277,22 +282,19 @@ export default function ProfileScreen() {
 
             {/* Botões */}
             <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={styles.modalButtonCancel}
+              <Button
+                title="Cancelar"
+                variant="secondary"
                 onPress={handleCloseModal}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.modalButtonCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.modalButtonConfirm}
+                style={styles.modalButton}
+              />
+              <Button
+                title="Sair"
+                variant="danger"
                 onPress={handleConfirmLogout}
-                activeOpacity={0.8}
-              >
-                <LogOut color="#FFFFFF" size={18} strokeWidth={2.5} />
-                <Text style={styles.modalButtonConfirmText}>Sair</Text>
-              </TouchableOpacity>
+                style={styles.modalButton}
+                icon={<LogOut color="#FFFFFF" size={18} strokeWidth={2.5} />}
+              />
             </View>
           </Animated.View>
         </Animated.View>
@@ -363,6 +365,7 @@ const styles = StyleSheet.create({
   },
   avatarHint: {
     marginTop: Spacing.sm,
+    fontFamily: Fonts.body,
     fontSize: FontSizes.xs,
     color: Colors.textSecondary,
     textAlign: "center",
@@ -370,7 +373,7 @@ const styles = StyleSheet.create({
 
   userName: {
     fontSize: FontSizes.xl,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
     color: Colors.textPrimary,
     marginBottom: Spacing.lg,
   },
@@ -385,6 +388,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   statLabel: {
+    fontFamily: Fonts.body,
     fontSize: FontSizes.xs,
     color: Colors.textSecondary,
     textAlign: "center",
@@ -392,7 +396,7 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontSize: FontSizes.xxl,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
     color: Colors.textPrimary,
     marginBottom: 2,
   },
@@ -408,7 +412,7 @@ const styles = StyleSheet.create({
   },
   sectionHeading: {
     fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
     color: Colors.textPrimary,
     marginBottom: Spacing.sm,
   },
@@ -434,7 +438,7 @@ const styles = StyleSheet.create({
   },
   menuText: {
     fontSize: FontSizes.md,
-    fontWeight: FontWeights.medium,
+    fontFamily: Fonts.bodyMedium,
     color: Colors.textPrimary,
     flex: 1,
   },
@@ -444,21 +448,16 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
   },
 
-  logoutButton: {
-    backgroundColor: Colors.badgeDark,
-    borderRadius: BorderRadius.lg,
-    marginTop: Spacing.md,
-    padding: Spacing.md,
-    flexDirection: "row",
+  footer: {
     alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.sm,
-    ...Shadows.button,
+    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.sm,
+    gap: Spacing.xs,
   },
-  logoutText: {
-    color: Colors.cardBg,
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
+  versionText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.xs,
+    color: Colors.textLight,
   },
 
   // Estilos do Modal Moderno
@@ -502,12 +501,13 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 24,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
     color: "#00020E",
     textAlign: "center",
     marginBottom: Spacing.sm,
   },
   modalDescription: {
+    fontFamily: Fonts.body,
     fontSize: FontSizes.md,
     color: "#64748B",
     textAlign: "center",
@@ -518,37 +518,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: Spacing.md,
   },
-  modalButtonCancel: {
+  modalButton: {
     flex: 1,
-    backgroundColor: "#F1F5F9",
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalButtonCancelText: {
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
-    color: "#475569",
-  },
-  modalButtonConfirm: {
-    flex: 1,
-    backgroundColor: "#DC2626",
-    paddingVertical: 14,
-    borderRadius: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    shadowColor: "#DC2626",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  modalButtonConfirmText: {
-    fontSize: FontSizes.md,
-    fontWeight: FontWeights.bold,
-    color: "#FFFFFF",
+    paddingHorizontal: Spacing.sm,
   },
 });

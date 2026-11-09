@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -17,11 +15,12 @@ import { getCustomerById } from "@/src/api/services/customerService";
 import {
   BorderRadius,
   Colors,
+  Fonts,
   FontSizes,
-  FontWeights,
   Shadows,
   Spacing,
 } from "@/src/constants/Styles";
+import { Button } from "@/components/ui/Button";
 
 const normalizePlate = (value: string) =>
   value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 7);
@@ -131,6 +130,10 @@ export default function HomeScreen() {
 
       <View style={styles.content}>
         <View style={styles.card}>
+          <Text style={styles.cardTitle}>Buscar veículo</Text>
+          <Text style={styles.cardSubtitle}>
+            Digite a placa para ver o painel do veículo
+          </Text>
           <View style={styles.plateWrapper}>
             <View style={styles.plateTopBar}>
               <Text style={styles.plateCountry}>BRASIL</Text>
@@ -155,18 +158,13 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <TouchableOpacity
+          <Button
+            title="Buscar placa"
             onPress={handleSearchPlate}
-            style={[styles.searchButton, isFetching && styles.searchButtonDisabled]}
-            disabled={isFetching}
-            activeOpacity={0.85}
-          >
-            {isFetching ? (
-              <ActivityIndicator color={Colors.cardBg} />
-            ) : (
-              <Text style={styles.searchButtonText}>Buscar placa</Text>
-            )}
-          </TouchableOpacity>
+            loading={isFetching}
+            disabled={!isPlateValid(licensePlateInput)}
+            style={styles.searchButton}
+          />
 
         </View>
       </View>
@@ -183,43 +181,52 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.lg,
   },
   headerSubtitle: {
     color: Colors.textSecondary,
     fontSize: FontSizes.sm,
-    fontWeight: FontWeights.medium,
+    fontFamily: Fonts.bodyMedium,
     marginBottom: 2,
   },
   headerTitle: {
-    color: "#00020E",
+    color: Colors.badgeDark,
     fontSize: FontSizes.xxxl,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.heading,
   },
   content: {
     flex: 1,
-    justifyContent: "center",
+    paddingTop: Spacing.lg,
   },
   card: {
-    backgroundColor: "#E5E7EB",
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
-    paddingTop: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.xl,
+    backgroundColor: Colors.cardBg,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.lg,
     alignItems: "center",
     ...Shadows.card,
+  },
+  cardTitle: {
+    alignSelf: "flex-start",
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.lg,
+    color: Colors.badgeDark,
+  },
+  cardSubtitle: {
+    alignSelf: "flex-start",
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.sm,
+    color: Colors.textSecondary,
+    marginTop: 2,
+    marginBottom: Spacing.lg,
   },
   plateWrapper: {
     width: "100%",
     maxWidth: 340,
     borderRadius: BorderRadius.md,
     overflow: "hidden",
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: "#0F172A",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: Colors.cardBg,
   },
   plateTopBar: {
     backgroundColor: "#1E3A8A",
@@ -233,7 +240,7 @@ const styles = StyleSheet.create({
   plateCountry: {
     color: "#FFFFFF",
     fontSize: 10,
-    fontWeight: FontWeights.bold,
+    fontFamily: Fonts.bodyBold,
     letterSpacing: 0.8,
   },
   flag: {
@@ -253,39 +260,23 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "45deg" }],
   },
   plateBody: {
-    minHeight: 56,
+    minHeight: 64,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: Spacing.md,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: Colors.cardBg,
   },
   plateInput: {
     width: "100%",
     textAlign: "center",
-    fontSize: 28,
+    fontSize: 32,
     letterSpacing: Platform.OS === "ios" ? 6 : 5,
-    color: "#334155",
-    fontWeight: FontWeights.semibold,
-    fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+    color: Colors.badgeDark,
+    fontFamily: Fonts.heading,
     paddingVertical: Spacing.xs,
   },
   searchButton: {
     marginTop: Spacing.lg,
-    backgroundColor: Colors.success,
-    borderRadius: BorderRadius.sm,
-    minWidth: 140,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: Spacing.sm + 2,
-    paddingHorizontal: Spacing.lg,
-    ...Shadows.button,
-  },
-  searchButtonDisabled: {
-    opacity: 0.7,
-  },
-  searchButtonText: {
-    color: Colors.cardBg,
-    fontSize: FontSizes.lg,
-    fontWeight: FontWeights.medium,
+    alignSelf: "stretch",
   },
 });

@@ -4,6 +4,17 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, useCallback } from "react";
 import { View } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import {
+  useFonts,
+  Oxanium_600SemiBold,
+  Oxanium_700Bold,
+} from "@expo-google-fonts/oxanium";
+import {
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+} from "@expo-google-fonts/manrope";
 
 import { queryClient } from "../src/api/queryClient";
 import { authStorage } from "../src/api/authStorage";
@@ -16,6 +27,16 @@ export default function RootLayout() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const router = useRouter();
   const segments = useSegments();
+  const [fontsLoaded, fontError] = useFonts({
+    Oxanium_600SemiBold,
+    Oxanium_700Bold,
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+  });
+  // Se a fonte falhar, segue com a fonte do sistema em vez de travar no splash.
+  const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
     async function prepare() {
@@ -58,12 +79,12 @@ export default function RootLayout() {
   }, [ready, segments, router]);
 
   const onLayoutRootView = useCallback(async () => {
-    if (ready && !isCheckingAuth) {
+    if (ready && !isCheckingAuth && fontsReady) {
       await SplashScreen.hideAsync();
     }
-  }, [ready, isCheckingAuth]);
+  }, [ready, isCheckingAuth, fontsReady]);
 
-  if (!ready || isCheckingAuth) {
+  if (!ready || isCheckingAuth || !fontsReady) {
     return <Splash />;
   }
 

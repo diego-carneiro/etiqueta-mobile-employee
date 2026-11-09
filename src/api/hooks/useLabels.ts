@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-query";
 import {
   createLabel,
-  getLabelCanEdit,
   getLabels,
   getLabelsByVehicleId,
   type CreateLabelParams,
@@ -46,13 +45,6 @@ export const useLabelsByVehicleId = (vehicleId: string) =>
     queryKey: queryKeys.labels.byVehicle(vehicleId),
     queryFn: () => getLabelsByVehicleId(vehicleId),
     enabled: !!vehicleId,
-  });
-
-export const useLabelCanEdit = (labelId: string) =>
-  useQuery({
-    queryKey: queryKeys.labels.canEdit(labelId),
-    queryFn: () => getLabelCanEdit(labelId),
-    enabled: !!labelId,
   });
 
 export interface CreateLabelVariables {

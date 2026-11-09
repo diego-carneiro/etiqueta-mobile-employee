@@ -23,6 +23,26 @@ export const Colors = {
   whiteTransparent80: 'rgba(255, 255, 255, 0.8)',
 };
 
+// Status do anel de próxima manutenção (Painel)
+export const StatusColors = {
+  ok: '#5EC667',       // Verde — 10 a 180 dias
+  warning: '#F97316',  // Laranja — 2 a 9 dias
+  expired: '#EF4444',  // Vermelho — vencido
+  pending: '#121CFA',  // Azul — pendente
+};
+
+// Fontes da marca: Oxanium (títulos, placa e valores) e Manrope (textos).
+// No Android, fontWeight não seleciona o peso de fontes customizadas,
+// por isso cada peso é uma família própria.
+export const Fonts = {
+  heading: 'Oxanium_700Bold',
+  headingSemibold: 'Oxanium_600SemiBold',
+  body: 'Manrope_400Regular',
+  bodyMedium: 'Manrope_500Medium',
+  bodySemibold: 'Manrope_600SemiBold',
+  bodyBold: 'Manrope_700Bold',
+};
+
 export const Spacing = {
   xs: 4,
   sm: 8,
