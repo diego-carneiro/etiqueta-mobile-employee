@@ -1,206 +1,124 @@
-import React, { useMemo } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Colors, Fonts, Spacing } from "@/src/constants/Styles";
-import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
-import { formatDate, formatKm, formatVehicleName, getOilSpecs } from "@/src/utils/format";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Colors, Fonts } from "@/src/constants/Styles";
+import { useCustomerById } from "@/src/api/hooks/useCustomer";
+import { isNotFoundError, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { formatDate, formatKm, formatVehicleName, serviceSummary } from "@/src/utils/format";
+import { getNextChange, sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
-import { Card, CheckIcon, SectionLabel, SpecChips } from "@/components/ui/Brand";
-import { Plate } from "@/components/ui/Plate";
-import {
-  getRingStatus,
-  ringStatusColor,
-  StatusPill,
-  StatusRing,
-  type RingStatus,
-} from "@/components/ui/StatusRing";
+import { SectionLabel } from "@/components/ui/Brand";
+import { CheckMarkIcon, PlusIcon } from "@/components/ui/Icons";
+import { PlateHeader } from "@/components/ui/PlateHeader";
+import { StatusRing } from "@/components/ui/StatusRing";
 
-const DAY_MS = 1000 * 60 * 60 * 24;
+const LABELS_PREVIEW = 3;
 
-const getParamValue = (value: string | string[] | undefined, fallback: string) => {
-  if (Array.isArray(value)) {
-    return value[0] ?? fallback;
-  }
-
-  return value ?? fallback;
-};
-
-const startOfDay = (time: number) => {
-  const date = new Date(time);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-};
-
-const MESSAGE: Record<RingStatus, string> = {
-  ok: "Tudo certo com o óleo deste carro.",
-  warning: "A troca está chegando. Vale combinar a próxima visita com o cliente.",
-  now: "É hora de trocar o óleo deste carro.",
-  expired: "A troca passou da data. Vale fazer a troca agora.",
-  none: "Ainda não há troca registrada para este carro.",
-};
-
-export default function CustomerInfoPage() {
+/** P03 Placa encontrada. */
+export default function PlateFoundScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    customerName?: string;
-    vehicleModel?: string;
-    licensePlate?: string;
-    vehicleId?: string;
-  }>();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ licensePlate?: string }>();
+  const licensePlate = params.licensePlate ?? "";
 
-  const customerName = getParamValue(params.customerName, "Cliente não informado");
-  const licensePlate = getParamValue(params.licensePlate, "");
-  const vehicleId = getParamValue(params.vehicleId, "");
+  const { data: vehicle, error, isLoading } = useVehicleByLicensePlate(licensePlate);
+  const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
-  const { data: vehicle, isFetching } = useVehicleByLicensePlate(licensePlate);
-
-  const sortedLabels = useMemo(() => {
-    if (!vehicle?.labels) return [];
-    return [...vehicle.labels].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
-  }, [vehicle]);
-
-  const latestSpecs = useMemo(
-    () => getOilSpecs(sortedLabels[0]?.itemsApplied?.[0]),
-    [sortedLabels],
-  );
-
-  // Item com a próxima troca mais próxima, considerando só a etiqueta mais
-  // recente (as anteriores já foram substituídas por ela).
-  const nextItem = useMemo(() => {
-    const items = (sortedLabels[0]?.itemsApplied ?? []).filter(
-      (item) => !Number.isNaN(new Date(item.nextChangeDate).getTime()),
-    );
-    if (items.length === 0) return null;
-    return items.reduce((soonest, item) =>
-      new Date(item.nextChangeDate) < new Date(soonest.nextChangeDate)
-        ? item
-        : soonest,
-    );
-  }, [sortedLabels]);
-
-  // Dias até a próxima troca (data definida pelo backend: data da etiqueta +
-  // intervalo do item, hoje 6 meses). Negativo = vencido.
-  const daysToNextChange = nextItem
-    ? Math.round(
-        (startOfDay(new Date(nextItem.nextChangeDate).getTime()) -
-          startOfDay(Date.now())) /
-          DAY_MS,
-      )
-    : null;
-
-  // Intervalo da troca atual, para o preenchimento do anel.
-  const intervalDays =
-    nextItem && sortedLabels[0]
-      ? Math.max(
-          1,
-          Math.round(
-            (startOfDay(new Date(nextItem.nextChangeDate).getTime()) -
-              startOfDay(new Date(sortedLabels[0].createdAt).getTime())) /
-              DAY_MS,
-          ),
-        )
-      : 180;
-
-  const ringStatus = getRingStatus(daysToNextChange);
-  const nextDate = nextItem ? formatDate(nextItem.nextChangeDate) : undefined;
-  const nextKm = nextItem ? formatKm(nextItem.nextChangeInKm) : undefined;
-
-  const handleOpenHistory = () => {
-    router.push({
-      pathname: "/home/vehicle/history",
-      params: { vehicleId, licensePlate },
-    });
-  };
-
-  const handleNewLabel = () => {
-    if (!vehicleId) {
-      Alert.alert("Veículo não informado", "Não foi possível abrir nova etiqueta.");
-      return;
+  // Placa sem cadastro ou ainda pendente: abre a tela certa no lugar desta.
+  useEffect(() => {
+    if (isNotFoundError(error)) {
+      router.replace({ pathname: "/home/not-found", params: { licensePlate } });
+    } else if (vehicle?.approvalStatus === 0) {
+      router.replace({ pathname: "/home/approve", params: { licensePlate } });
     }
+  }, [error, vehicle?.approvalStatus, licensePlate, router]);
 
-    router.push({
-      pathname: "/home/vehicle/label",
-      params: { vehicleId, licensePlate },
-    });
-  };
+  const labels = useMemo(() => sortLabelsNewestFirst(vehicle?.labels), [vehicle]);
+  const next = useMemo(() => getNextChange(labels), [labels]);
 
-  if (isFetching && !vehicle) {
-    return <LoadingState message="Carregando painel do veículo..." />;
+  if (isLoading || !vehicle || vehicle.approvalStatus === 0) {
+    return (
+      <LoadingState
+        message={error && !isNotFoundError(error) ? "Não foi possível carregar a placa." : "Carregando placa..."}
+      />
+    );
   }
 
   return (
-    <View style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Card style={styles.vehicleCard}>
-          <Plate plate={licensePlate} />
-          <Text style={styles.vehicleName}>
-            {formatVehicleName(vehicle) || "Modelo não informado"}
-          </Text>
-          <View style={styles.customerRow}>
-            <SectionLabel style={styles.customerLabel}>CLIENTE</SectionLabel>
-            <Text style={styles.customerName}>{customerName}</Text>
-          </View>
-          <SpecChips values={latestSpecs} />
-        </Card>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a busca" />
 
-        <View style={styles.ringBox}>
-          <StatusRing
-            days={daysToNextChange}
-            intervalDays={intervalDays}
-            date={nextDate}
-            km={nextKm}
-          />
-        </View>
-        <Text style={styles.message}>{MESSAGE[ringStatus]}</Text>
+      <View style={styles.identity}>
+        <Text style={styles.carName}>{formatVehicleName(vehicle) || "Modelo não informado"}</Text>
+        <Text style={styles.customer}>Cliente: {customer?.name ?? "…"}</Text>
+      </View>
 
-        <Card style={styles.timelineCard}>
-          <SectionLabel>LINHA DO TEMPO</SectionLabel>
-          <View>
-            <View style={styles.timelineRow}>
-              {sortedLabels.length > 0 && <View style={styles.timelineLine} />}
-              <View style={styles.timelineMarker}>
-                <View
-                  style={[styles.diamond, { backgroundColor: ringStatusColor(ringStatus) }]}
-                />
-              </View>
-              <View style={styles.timelineInfo}>
-                <Text style={styles.timelineTitle}>Próxima troca</Text>
-                <Text style={styles.timelineSub}>
-                  {nextItem ? `${nextDate} ou ${nextKm}` : "Sem previsão"}
-                </Text>
-              </View>
-              <StatusPill status={ringStatus} small />
-            </View>
+      <View style={styles.ring}>
+        <StatusRing
+          days={next.days}
+          intervalDays={next.intervalDays}
+          date={next.date}
+          km={next.km}
+          compact
+        />
+      </View>
 
-            {sortedLabels.slice(0, 3).map((label, index, list) => (
-              <View key={label.id} style={styles.timelineRow}>
-                {index < list.length - 1 && <View style={styles.timelineLine} />}
-                <View style={[styles.timelineMarker, styles.doneMarker]}>
-                  <CheckIcon size={16} color={Colors.success} />
+      <View style={styles.section}>
+        <SectionLabel>ETIQUETAS DESTA PLACA</SectionLabel>
+        <View style={styles.list}>
+          {labels.length === 0 ? (
+            <Text style={styles.empty}>Nenhuma troca registrada nesta placa.</Text>
+          ) : (
+            labels.slice(0, LABELS_PREVIEW).map((label, index) => (
+              <View key={label.id} style={[styles.row, index > 0 && styles.rowBorder]}>
+                <View style={styles.rowIcon}>
+                  <CheckMarkIcon size={16} color={Colors.success} />
                 </View>
-                <View style={styles.timelineInfo}>
-                  <Text style={styles.timelineTitle}>Manutenção feita</Text>
-                  <Text style={styles.timelineSub}>
-                    {formatDate(label.createdAt)} · {label.companyName ?? "Loja não informada"}
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>
+                    {formatDate(label.createdAt)} · {formatKm(label.mileage)}
+                  </Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {serviceSummary(label.itemsApplied)}
                   </Text>
                 </View>
               </View>
-            ))}
-          </View>
-        </Card>
-      </ScrollView>
-
-      <View style={styles.bottomActions}>
-        <Button title="Nova etiqueta" onPress={handleNewLabel} />
-        <Button title="Histórico completo" variant="secondary" onPress={handleOpenHistory} />
+            ))
+          )}
+        </View>
       </View>
-    </View>
+
+      <View style={styles.actions}>
+        <Button
+          title="Registrar nova troca"
+          icon={<PlusIcon size={20} color="#FFFFFF" />}
+          style={styles.button}
+          onPress={() =>
+            router.push({
+              pathname: "/home/vehicle/label",
+              params: { licensePlate: vehicle.licensePlate },
+            })
+          }
+        />
+        <Button
+          title="Ver histórico completo"
+          variant="secondary"
+          style={styles.button}
+          onPress={() =>
+            router.push({
+              pathname: "/home/vehicle/history",
+              params: { licensePlate: vehicle.licensePlate },
+            })
+          }
+        />
+      </View>
+    </ScrollView>
   );
 }
 
@@ -209,104 +127,82 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  scrollContent: {
+  content: {
+    flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.lg,
-    gap: 14,
-  },
-  vehicleCard: {
-    padding: 18,
-    alignItems: "center",
+    paddingBottom: 14,
     gap: 12,
   },
-  vehicleName: {
-    fontFamily: Fonts.bodyExtraBold,
-    fontSize: 17,
-    color: Colors.textPrimary,
-  },
-  customerRow: {
+  identity: {
     alignItems: "center",
     gap: 2,
   },
-  customerLabel: {
-    fontSize: 10,
-    letterSpacing: 2,
-  },
-  customerName: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 15,
+  carName: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 18,
     color: Colors.textPrimary,
   },
-  ringBox: {
-    alignItems: "center",
-    marginTop: Spacing.sm,
-  },
-  message: {
+  customer: {
     fontFamily: Fonts.body,
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: "center",
-    color: Colors.textPrimary,
-    paddingHorizontal: Spacing.sm,
+    fontSize: 14,
+    color: Colors.textSecondary,
   },
-  timelineCard: {
-    borderRadius: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 10,
+  ring: {
+    alignItems: "center",
   },
-  timelineRow: {
+  section: {
+    gap: 8,
+  },
+  list: {
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
+    overflow: "hidden",
+  },
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
-    paddingBottom: 14,
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
   },
-  timelineLine: {
-    position: "absolute",
-    left: 13,
-    top: 28,
-    bottom: 0,
-    width: 2,
-    backgroundColor: Colors.border,
+  rowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
-  timelineMarker: {
-    width: 28,
-    height: 28,
+  rowIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: Colors.badgeDark,
     alignItems: "center",
     justifyContent: "center",
   },
-  diamond: {
-    width: 17,
-    height: 17,
-    borderWidth: 2,
-    borderColor: Colors.badgeDark,
-    transform: [{ rotate: "45deg" }],
-  },
-  doneMarker: {
-    borderRadius: 14,
-    backgroundColor: Colors.badgeDark,
-  },
-  timelineInfo: {
+  rowText: {
     flex: 1,
   },
-  timelineTitle: {
-    fontFamily: Fonts.bodyExtraBold,
-    fontSize: 15,
+  rowTitle: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
     color: Colors.textPrimary,
   },
-  timelineSub: {
+  rowSub: {
     fontFamily: Fonts.body,
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  bottomActions: {
-    gap: Spacing.sm,
-    paddingHorizontal: 20,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    backgroundColor: Colors.background,
+  empty: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+    padding: 14,
+  },
+  actions: {
+    marginTop: "auto",
+    gap: 10,
+  },
+  button: {
+    minHeight: 54,
   },
 });

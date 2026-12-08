@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Colors, Fonts, StatusColors } from "@/src/constants/Styles";
 
@@ -41,10 +41,18 @@ const ICON_PATH = {
 };
 
 /** Pílula colorida com o ícone e a palavra do status. */
-export function StatusPill({ status, small = false }: { status: RingStatus; small?: boolean }) {
+export function StatusPill({
+  status,
+  small = false,
+  style,
+}: {
+  status: RingStatus;
+  small?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const s = STATUS[status];
   return (
-    <View style={[styles.pill, small && styles.pillSmall, { backgroundColor: s.color }]}>
+    <View style={[styles.pill, small && styles.pillSmall, { backgroundColor: s.color }, style]}>
       {!small && (
         <Svg width={16} height={16} viewBox="0 0 24 24">
           <Path

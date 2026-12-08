@@ -11,7 +11,7 @@ import {
   ScrollView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Colors, Spacing, BorderRadius, Fonts } from "@/src/constants/Styles";
+import { Colors, BorderRadius, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
 import { InlineNotice } from "@/components/ui/Brand";
@@ -20,10 +20,12 @@ import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
 import { MOCK_LOGIN, MOCK_MODE } from "@/src/mock/config";
 import { useRouter } from "expo-router";
+import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
 
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  useLightStatusBar();
   const [email, setEmail] = useState(MOCK_MODE ? MOCK_LOGIN.email : "");
   const [password, setPassword] = useState(MOCK_MODE ? MOCK_LOGIN.password : "");
   const [showForgotNotice, setShowForgotNotice] = useState(false);
@@ -62,14 +64,17 @@ export default function LoginScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 56, paddingBottom: insets.bottom + Spacing.xl },
+          { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 32 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
-          <Logo width={220} />
-          <Text style={styles.h1}>Você sabe o que o seu carro precisa.</Text>
+          <Logo width={210} color={Colors.onDark} />
+          <View style={styles.partnerTag}>
+            <Text style={styles.partnerTagText}>PARCEIRO</Text>
+          </View>
+          <Text style={styles.h1}>Prove que sua loja é de confiança.</Text>
         </View>
 
         <View style={styles.form}>
@@ -80,7 +85,7 @@ export default function LoginScreen() {
             <TextInput
               style={styles.input}
               accessibilityLabelledBy="login-email"
-              placeholder="voce@email.com"
+              placeholder="voce@sualoja.com.br"
               placeholderTextColor={Colors.textLight}
               value={email}
               onChangeText={setEmail}
@@ -116,16 +121,14 @@ export default function LoginScreen() {
           >
             <Text style={styles.forgotText}>Esqueci a senha</Text>
           </TouchableOpacity>
-          {showForgotNotice && <InlineNotice text="Disponível em breve" />}
+          {showForgotNotice && (
+            <InlineNotice text="Disponível em breve" />
+          )}
 
           <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
         </View>
 
-        {MOCK_MODE && (
-          <Text style={styles.mockHint}>
-            Modo mock: qualquer e-mail e senha entram como o funcionário de teste.
-          </Text>
-        )}
+        <Text style={styles.footer}>Não tem acesso? Fale com o responsável da sua loja.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -134,30 +137,39 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.primary,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: 24,
     gap: 28,
   },
   hero: {
-    alignItems: "center",
-    gap: 18,
+    alignItems: "flex-start",
+    gap: 16,
+  },
+  partnerTag: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: Colors.badgeDark,
+  },
+  partnerTagText: {
+    fontFamily: Fonts.display,
+    fontSize: 13,
+    letterSpacing: 3.1,
+    color: Colors.success,
   },
   h1: {
     fontFamily: Fonts.display,
-    fontSize: 26,
-    lineHeight: 29,
-    letterSpacing: 0.8,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: 0.6,
     textTransform: "uppercase",
-    textAlign: "center",
-    color: Colors.textPrimary,
+    color: "#FFFFFF",
   },
   form: {
     backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
     borderRadius: BorderRadius.xxl,
     padding: 22,
     gap: 16,
@@ -191,11 +203,12 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     textDecorationLine: "underline",
   },
-  mockHint: {
+  footer: {
+    marginTop: "auto",
     fontFamily: Fonts.body,
-    fontSize: 12,
-    lineHeight: 17,
-    color: Colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
+    color: Colors.onDark,
     textAlign: "center",
   },
 });

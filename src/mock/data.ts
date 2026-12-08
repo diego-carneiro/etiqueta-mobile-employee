@@ -1,18 +1,37 @@
 import type { Customer } from "../api/services/customerService";
 import type { Employee } from "../api/services/employeeService";
-import type { Label, LabelItem, LabelLookup } from "../api/services/labelsService";
+import type { Label, LabelItem } from "../api/services/labelsService";
 import type { Vehicle } from "../api/services/vehiclesService";
 import type { CatalogEntry, Brand } from "../api/services/catalogsService";
 import { MAINTENANCE_TYPE_OPTIONS } from "../constants/maintenanceTypes";
 
 /**
- * Base de dados em memória do modo mock. Datas são relativas a hoje, para o
- * anel da próxima troca sempre mostrar a situação pretendida de cada placa.
- * Etiquetas novas (Nova etiqueta) entram aqui e somem ao reiniciar o app.
+ * Base de dados em memória do modo mock, montada a partir do canvas
+ * "App Parceiro". Datas são relativas a hoje, para o anel da próxima troca e
+ * os filtros Hoje / 7 dias / Mês sempre mostrarem a situação pretendida.
+ * O que for criado no app (etiquetas, aprovações) some ao reiniciar.
  */
 
-const DAY = 24 * 60 * 60 * 1000;
-const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+const startOfToday = () => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+/** Data `daysAgo` dias atrás, no horário informado. */
+const atDaysAgo = (daysAgo: number, hour: number, minute: number) => {
+  const date = startOfToday();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date;
+};
+
+const daysFromToday = (days: number) => {
+  const date = startOfToday();
+  date.setDate(date.getDate() + days);
+  date.setHours(12, 0, 0, 0);
+  return date;
+};
 
 let idSeq = 0;
 const nextId = (prefix: string) =>
@@ -36,16 +55,21 @@ export const MOCK_EMPLOYEE: Employee = {
   id: "mock-employee-0001",
   companyId: MOCK_COMPANY.id,
   companyName: MOCK_COMPANY.name,
-  name: "Carlos Mendes",
-  email: "carlos.mendes@autocenteravenida.com.br",
+  name: "Carlos Souza",
+  email: "funcionario@autocenteravenida.com.br",
   isActive: true,
   hasProfilePhoto: false,
 };
 
-const OTHER_EMPLOYEE = {
-  id: "mock-employee-0002",
-  name: "Juliana Rocha",
-};
+type Staff = { id: string; name: string; company: { id: string; name: string } };
+
+const STAFF = {
+  carlos: { id: MOCK_EMPLOYEE.id, name: MOCK_EMPLOYEE.name!, company: MOCK_COMPANY },
+  ana: { id: "mock-employee-0002", name: "Ana Lima", company: MOCK_COMPANY },
+  paulo: { id: "mock-employee-0003", name: "Paulo Reis", company: OTHER_COMPANY },
+} satisfies Record<string, Staff>;
+
+type StaffKey = keyof typeof STAFF;
 
 // -------------------------------------------------------------- Catálogos ---
 
@@ -60,21 +84,24 @@ export const BRANDS: Brand[] = [
 ].map((name, index) => ({ id: `brand-${index + 1}`, name }));
 
 export const COMPOSITIONS: CatalogEntry[] = [
-  { id: 1, name: "Sintético" },
+  { id: 1, name: "Mineral" },
   { id: 2, name: "Semissintético" },
-  { id: 3, name: "Mineral" },
+  { id: 3, name: "Sintético" },
 ];
 
+const viscosityList = (start: number, names: string[]): CatalogEntry[] =>
+  names.map((name, i) => ({ id: start + i, name }));
+
 export const VISCOSITIES: Record<string, CatalogEntry[]> = {
-  Sintético: ["0W-20", "5W-30", "5W-40"].map((name, i) => ({ id: 10 + i, name })),
-  Semissintético: ["10W-30", "10W-40", "15W-40"].map((name, i) => ({ id: 20 + i, name })),
-  Mineral: ["15W-40", "20W-50"].map((name, i) => ({ id: 30 + i, name })),
+  Sintético: viscosityList(10, ["0W-20", "5W-30", "5W-40", "10W-40", "15W-40"]),
+  Semissintético: viscosityList(20, ["5W-30", "10W-30", "10W-40", "15W-40"]),
+  Mineral: viscosityList(30, ["15W-40", "20W-50", "25W-60"]),
 };
 
 export const PACKAGE_TYPES: CatalogEntry[] = [
-  { id: 1, name: "Granel" },
-  { id: 2, name: "Frasco 1 L" },
-  { id: 3, name: "Galão 4 L" },
+  { id: 1, name: "Frasco lacrado" },
+  { id: 2, name: "Galão" },
+  { id: 3, name: "Granel" },
 ];
 
 /** Intervalo de troca de cada item (KM e meses). */
@@ -109,7 +136,7 @@ const addMonths = (date: Date, months: number) => {
   return result;
 };
 
-// -------------------------------------------------------------- Veículos ---
+// ------------------------------------------------------------ Sementes ---
 
 type OilSpec = {
   brand: string;
@@ -118,208 +145,267 @@ type OilSpec = {
   packageType: string;
 };
 
+const oil = (
+  brand: string,
+  viscosity: string,
+  composition: string,
+  packageType: string,
+): OilSpec => ({ brand, viscosity, composition, packageType });
+
+type LabelSeed = {
+  daysAgo: number;
+  time: [number, number];
+  mileage: number;
+  items: number[];
+  by: StaffKey;
+  oil: OilSpec;
+};
+
+type CustomerSeed = {
+  name: string;
+  cpf: string;
+  phone: string;
+  street: string;
+  number: number;
+  neighborhood: string;
+  city: string;
+  state: string;
+  postalCode: string;
+};
+
 type VehicleSeed = {
   plate: string;
   brand: string;
   model: string;
   year: number;
-  customer: {
-    name: string;
-    email: string;
-    phone: string;
-    street: string;
-    number: number;
-    neighborhood: string;
-    city: string;
-    state: string;
-    postalCode: string;
-  };
-  oil: OilSpec;
-  /** Dias até a próxima troca do óleo. null = nenhuma etiqueta (sem registro). */
-  daysToNext: number | null;
-  /** KM da etiqueta mais recente. */
-  lastMileage: number;
-  /** Itens de cada etiqueta, da mais recente para a mais antiga. */
-  labels: number[][];
-  /** Índices (da mais recente) das etiquetas feitas na outra loja. */
-  otherStore?: number[];
+  customer: CustomerSeed;
+  /** 0 = aguardando aprovação da loja, 1 = aprovado. */
+  approvalStatus: 0 | 1;
+  /** Dias até a próxima troca do óleo; sem valor = data da etiqueta + 6 meses. */
+  daysToNext?: number;
+  /** Etiquetas, da mais recente para a mais antiga. */
+  labels: LabelSeed[];
 };
 
-const MOBIL: OilSpec = { brand: "Mobil", composition: "Sintético", viscosity: "5W-30", packageType: "Granel" };
+const SP = {
+  city: "São Paulo",
+  state: "SP",
+};
 
+const customer = (
+  name: string,
+  cpf: string,
+  phone: string,
+  street: string,
+  number: number,
+  neighborhood: string,
+  postalCode: string,
+): CustomerSeed => ({ name, cpf, phone, street, number, neighborhood, postalCode, ...SP });
+
+/** Placas e situações do canvas (P02, P03, P08, P10). */
 const SEEDS: VehicleSeed[] = [
   {
+    // P02/P07: cadastro pendente. Depois de aprovado, P03/P10 em ATENÇÃO.
     plate: "RVB2E03",
     brand: "Fiat",
     model: "Argo",
     year: 2022,
-    customer: {
-      name: "Marcos da Silva",
-      email: "marcos.silva@email.com",
-      phone: "(11) 98765-4321",
-      street: "Avenida Paulista",
-      number: 1000,
-      neighborhood: "Bela Vista",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "01310-100",
-    },
-    oil: MOBIL,
-    daysToNext: 4,
-    lastMileage: 48_600,
-    labels: [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3], [1, 2], [1, 2, 4]],
-    otherStore: [2, 3],
+    approvalStatus: 0,
+    customer: customer("Marcos da Silva", "123.456.789-00", "(11) 98765-4321", "Avenida Paulista", 1000, "Bela Vista", "01310-100"),
+    daysToNext: 9,
+    labels: [
+      { daysAgo: 171, time: [9, 20], mileage: 48_600, items: [1, 2], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 357, time: [15, 40], mileage: 38_900, items: [1, 2, 3], by: "ana", oil: oil("Motul", "5W-30", "Sintético", "Granel") },
+      { daysAgo: 533, time: [10, 5], mileage: 29_400, items: [1, 2], by: "paulo", oil: oil("Mobil", "5W-30", "Sintético", "Granel") },
+      { daysAgo: 707, time: [11, 30], mileage: 19_800, items: [1, 2, 4], by: "paulo", oil: oil("Mobil", "5W-30", "Sintético", "Galão") },
+    ],
   },
   {
-    plate: "ABC1234",
-    brand: "Chevrolet",
-    model: "Onix",
-    year: 2021,
-    customer: {
-      name: "João Pereira",
-      email: "joao.pereira@email.com",
-      phone: "(11) 97654-3210",
-      street: "Rua Augusta",
-      number: 512,
-      neighborhood: "Consolação",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "01305-000",
-    },
-    oil: { brand: "Shell", composition: "Sintético", viscosity: "0W-20", packageType: "Frasco 1 L" },
-    daysToNext: 32,
-    lastMileage: 61_250,
-    labels: [[1, 2, 5], [1, 2], [1, 2, 3]],
-  },
-  {
-    plate: "QWE4R56",
-    brand: "Hyundai",
-    model: "HB20",
-    year: 2023,
-    customer: {
-      name: "Fernanda Costa",
-      email: "fernanda.costa@email.com",
-      phone: "(11) 96543-2109",
-      street: "Rua Vergueiro",
-      number: 2300,
-      neighborhood: "Vila Mariana",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "04101-000",
-    },
-    oil: { brand: "Lubrax", composition: "Semissintético", viscosity: "10W-40", packageType: "Granel" },
-    daysToNext: 1,
-    lastMileage: 22_900,
-    labels: [[1, 2], [1, 2, 3]],
-  },
-  {
-    plate: "FGH5J67",
-    brand: "Honda",
-    model: "Civic",
-    year: 2020,
-    customer: {
-      name: "Lucas Martins",
-      email: "lucas.martins@email.com",
-      phone: "(11) 95432-1098",
-      street: "Avenida Rebouças",
-      number: 1450,
-      neighborhood: "Pinheiros",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "05402-000",
-    },
-    oil: { brand: "Castrol", composition: "Sintético", viscosity: "5W-40", packageType: "Galão 4 L" },
-    daysToNext: 0,
-    lastMileage: 87_400,
-    labels: [[1, 2, 6], [1, 2], [1, 2, 7]],
-    otherStore: [2],
-  },
-  {
-    plate: "BRA2E19",
+    plate: "FTR4B21",
     brand: "Volkswagen",
     model: "Gol",
     year: 2019,
-    customer: {
-      name: "Ana Paula Ribeiro",
-      email: "ana.ribeiro@email.com",
-      phone: "(11) 94321-0987",
-      street: "Rua Domingos de Morais",
-      number: 88,
-      neighborhood: "Vila Mariana",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "04010-000",
-    },
-    oil: { brand: "Ipiranga", composition: "Mineral", viscosity: "20W-50", packageType: "Granel" },
-    daysToNext: -12,
-    lastMileage: 104_300,
-    labels: [[1, 2], [1, 2, 8], [1, 2]],
-    otherStore: [1],
+    approvalStatus: 1,
+    customer: customer("Juliana Prado", "234.567.890-11", "(11) 97654-3210", "Rua Augusta", 512, "Consolação", "01305-000"),
+    labels: [
+      { daysAgo: 0, time: [10, 15], mileage: 72_300, items: [1, 2, 3], by: "carlos", oil: oil("Motul", "5W-40", "Sintético", "Frasco lacrado") },
+      { daysAgo: 183, time: [14, 10], mileage: 63_100, items: [1, 2], by: "ana", oil: oil("Motul", "5W-40", "Sintético", "Granel") },
+      { daysAgo: 368, time: [9, 45], mileage: 53_800, items: [1, 2, 5], by: "carlos", oil: oil("Shell", "5W-40", "Sintético", "Galão") },
+    ],
   },
   {
+    plate: "QOP7H55",
+    brand: "Hyundai",
+    model: "HB20",
+    year: 2021,
+    approvalStatus: 1,
+    customer: customer("Roberto Nunes", "345.678.901-22", "(11) 96543-2109", "Rua Vergueiro", 2300, "Vila Mariana", "04101-000"),
+    daysToNext: 6,
+    labels: [
+      { daysAgo: 176, time: [8, 50], mileage: 41_700, items: [1, 2], by: "ana", oil: oil("Shell", "0W-20", "Sintético", "Frasco lacrado") },
+      { daysAgo: 359, time: [16, 20], mileage: 32_400, items: [1, 2, 3], by: "carlos", oil: oil("Shell", "0W-20", "Sintético", "Granel") },
+    ],
+  },
+  {
+    plate: "GHK2J09",
+    brand: "Chevrolet",
+    model: "Onix",
+    year: 2020,
+    approvalStatus: 1,
+    customer: customer("Fernanda Costa", "456.789.012-33", "(11) 95432-1098", "Avenida Rebouças", 1450, "Pinheiros", "05402-000"),
+    daysToNext: -12,
+    labels: [
+      { daysAgo: 194, time: [17, 30], mileage: 88_200, items: [1, 2], by: "paulo", oil: oil("Lubrax", "15W-40", "Semissintético", "Granel") },
+      { daysAgo: 380, time: [11, 15], mileage: 81_000, items: [1, 2, 8], by: "ana", oil: oil("Lubrax", "15W-40", "Semissintético", "Galão") },
+    ],
+  },
+  {
+    plate: "HJK5L78",
+    brand: "Honda",
+    model: "Civic",
+    year: 2020,
+    approvalStatus: 1,
+    customer: customer("Lucas Martins", "567.890.123-44", "(11) 94321-0987", "Rua Domingos de Morais", 88, "Vila Mariana", "04010-000"),
+    daysToNext: 1,
+    labels: [
+      { daysAgo: 181, time: [13, 5], mileage: 97_400, items: [1, 2, 6], by: "carlos", oil: oil("Castrol", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 362, time: [10, 40], mileage: 87_900, items: [1, 2, 7], by: "paulo", oil: oil("Castrol", "5W-30", "Sintético", "Granel") },
+    ],
+  },
+  {
+    // Carro cadastrado e aprovado, mas sem nenhuma troca registrada.
     plate: "MCK0A00",
     brand: "Toyota",
     model: "Corolla",
     year: 2024,
-    customer: {
-      name: "Ricardo Alves",
-      email: "ricardo.alves@email.com",
-      phone: "(11) 93210-9876",
-      street: "Rua Oscar Freire",
-      number: 730,
-      neighborhood: "Jardins",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "01426-001",
-    },
-    oil: { brand: "Petronas", composition: "Sintético", viscosity: "0W-20", packageType: "Frasco 1 L" },
-    daysToNext: null,
-    lastMileage: 8_200,
+    approvalStatus: 1,
+    customer: customer("Ricardo Alves", "678.901.234-55", "(11) 93210-9876", "Rua Oscar Freire", 730, "Jardins", "01426-001"),
     labels: [],
+  },
+  // --- Etiquetas de hoje e de ontem do P08.
+  {
+    plate: "KLM3C45",
+    brand: "Renault",
+    model: "Kwid",
+    year: 2021,
+    approvalStatus: 1,
+    customer: customer("Patrícia Souza", "789.012.345-66", "(11) 92109-8765", "Rua da Consolação", 340, "Centro", "01302-000"),
+    labels: [
+      { daysAgo: 0, time: [11, 42], mileage: 35_800, items: [1, 2], by: "carlos", oil: oil("Mobil", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 185, time: [9, 10], mileage: 26_100, items: [1, 2], by: "ana", oil: oil("Mobil", "5W-30", "Sintético", "Granel") },
+    ],
+  },
+  {
+    plate: "PQR8D12",
+    brand: "Jeep",
+    model: "Renegade",
+    year: 2022,
+    approvalStatus: 1,
+    customer: customer("Bruno Oliveira", "890.123.456-77", "(11) 91098-7654", "Rua Teodoro Sampaio", 1200, "Pinheiros", "05406-000"),
+    labels: [
+      { daysAgo: 0, time: [8, 50], mileage: 44_100, items: [1, 2], by: "ana", oil: oil("Petronas", "0W-20", "Sintético", "Frasco lacrado") },
+    ],
+  },
+  {
+    plate: "JKS4F88",
+    brand: "Nissan",
+    model: "Kicks",
+    year: 2023,
+    approvalStatus: 1,
+    customer: customer("Camila Ferreira", "901.234.567-88", "(11) 90987-6543", "Rua Cardeal Arcoverde", 860, "Pinheiros", "05407-002"),
+    labels: [
+      { daysAgo: 1, time: [17, 30], mileage: 28_900, items: [1, 2], by: "ana", oil: oil("Ipiranga", "15W-40", "Mineral", "Granel") },
+    ],
+  },
+  {
+    plate: "BRA2E19",
+    brand: "Volkswagen",
+    model: "Polo",
+    year: 2019,
+    approvalStatus: 1,
+    customer: customer("Ana Paula Ribeiro", "012.345.678-99", "(11) 99876-5432", "Rua Haddock Lobo", 595, "Cerqueira César", "01414-001"),
+    labels: [
+      { daysAgo: 1, time: [14, 5], mileage: 104_300, items: [1, 2, 4], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Galão") },
+      { daysAgo: 186, time: [10, 50], mileage: 95_000, items: [1, 2], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Granel") },
+    ],
   },
 ];
 
-/** Carros usados para gerar um veículo para qualquer outra placa digitada. */
-const GENERATED_MODELS = [
-  { brand: "Renault", model: "Kwid", year: 2021 },
-  { brand: "Jeep", model: "Renegade", year: 2022 },
-  { brand: "Nissan", model: "Kicks", year: 2023 },
-  { brand: "Ford", model: "Ka", year: 2020 },
+// --- Demais carros atendidos pela loja, para encher Hoje / 7 dias / Mês e
+// os números do Perfil. Gerados de forma determinística.
+
+const FILLER_CARS = [
+  { brand: "Fiat", model: "Mobi", year: 2021 },
+  { brand: "Chevrolet", model: "Tracker", year: 2022 },
+  { brand: "Volkswagen", model: "T-Cross", year: 2023 },
+  { brand: "Toyota", model: "Yaris", year: 2021 },
+  { brand: "Hyundai", model: "Creta", year: 2022 },
+  { brand: "Renault", model: "Sandero", year: 2019 },
   { brand: "Fiat", model: "Strada", year: 2024 },
+  { brand: "Ford", model: "Ka", year: 2020 },
+  { brand: "Honda", model: "HR-V", year: 2023 },
+  { brand: "Nissan", model: "Versa", year: 2021 },
 ];
-const GENERATED_NAMES = [
-  "Patrícia Souza",
-  "Bruno Oliveira",
-  "Camila Ferreira",
-  "Rafael Gomes",
+
+const FILLER_NAMES = [
   "Beatriz Lima",
+  "Rafael Gomes",
+  "Mariana Duarte",
+  "Thiago Rocha",
+  "Larissa Mendes",
+  "Gustavo Freitas",
+  "Aline Barbosa",
+  "Felipe Cardoso",
+  "Vanessa Moura",
+  "André Teixeira",
+  "Priscila Araújo",
 ];
 
-const hashPlate = (plate: string) =>
-  plate.split("").reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7);
+const FILLER_OILS: OilSpec[] = [
+  oil("Mobil", "5W-30", "Sintético", "Frasco lacrado"),
+  oil("Shell", "0W-20", "Sintético", "Granel"),
+  oil("Lubrax", "15W-40", "Semissintético", "Granel"),
+  oil("Motul", "5W-40", "Sintético", "Galão"),
+  oil("Ipiranga", "20W-50", "Mineral", "Granel"),
+  oil("Castrol", "10W-40", "Semissintético", "Frasco lacrado"),
+];
 
-const generatedSeed = (plate: string): VehicleSeed => {
-  const h = hashPlate(plate);
-  const car = GENERATED_MODELS[h % GENERATED_MODELS.length];
-  const name = GENERATED_NAMES[(h >> 3) % GENERATED_NAMES.length];
+const FILLER_ITEMS = [[1, 2], [1, 2, 3], [1, 2], [1, 2, 4], [1, 2, 5], [1, 2, 3, 4]];
+const FILLER_PREFIXES = ["QRT", "MNB", "LKP", "DSA", "TVE", "GHT", "PLO", "ZXC"];
+
+/** 13 trocas entre 2 e 6 dias atrás e 46 entre 7 e 29 dias atrás. */
+const FILLER_COUNT = 59;
+
+const pad = (value: number, size: number) => value.toString().padStart(size, "0");
+
+const fillerSeed = (i: number): VehicleSeed => {
+  const daysAgo = i < 13 ? 2 + (i % 5) : 7 + ((i - 13) % 23);
+  const base = 22_000 + ((i * 7_919) % 90_000);
+  const recentBy: StaffKey = i % 6 === 0 ? "carlos" : "ana";
+  const digit = i % 10;
+  const letter = String.fromCharCode(65 + ((i * 5) % 26));
+  const tail = (11 + i * 3) % 100;
   return {
-    plate,
-    ...car,
-    customer: {
-      name,
-      email: `${name.split(" ")[0].toLowerCase()}@email.com`,
-      phone: "(11) 91234-5678",
-      street: "Rua da Consolação",
-      number: 100 + (h % 900),
-      neighborhood: "Centro",
-      city: "São Paulo",
-      state: "SP",
-      postalCode: "01302-000",
-    },
-    oil: MOBIL,
-    daysToNext: 60,
-    lastMileage: 30_000 + (h % 40) * 1_000,
-    labels: [[1, 2], [1, 2, 3]],
+    plate: `${FILLER_PREFIXES[i % FILLER_PREFIXES.length]}${digit}${letter}${pad(tail, 2)}`,
+    ...FILLER_CARS[i % FILLER_CARS.length],
+    approvalStatus: 1,
+    customer: customer(
+      FILLER_NAMES[i % FILLER_NAMES.length],
+      `${pad(100 + i, 3)}.${pad((321 + i * 7) % 1000, 3)}.${pad((654 + i * 13) % 1000, 3)}-${pad((10 + i) % 100, 2)}`,
+      `(11) 9${pad((8100 + i * 37) % 10_000, 4)}-${pad((4200 + i * 53) % 10_000, 4)}`,
+      "Rua Bela Cintra",
+      100 + i * 11,
+      "Consolação",
+      "01415-000",
+    ),
+    labels: [0, 1, 2, 3].map((j) => ({
+      daysAgo: daysAgo + j * (180 + ((i + j) % 9)),
+      time: [8 + ((i + j * 3) % 10), (i * 13 + j * 7) % 60] as [number, number],
+      mileage: base - j * 9_600,
+      items: FILLER_ITEMS[(i + j) % FILLER_ITEMS.length],
+      by: j === 0 ? recentBy : (i + j) % 3 === 0 ? "ana" : "carlos",
+      oil: FILLER_OILS[(i + j) % FILLER_OILS.length],
+    })),
   };
 };
 
@@ -330,20 +416,27 @@ type VehicleRecord = {
   customer: Customer;
 };
 
+/** Veículos cadastrados, pela placa. */
 const vehicles = new Map<string, VehicleRecord>();
+
+/** Etiquetas de placas sem cadastro (P06), guardadas até o dono se cadastrar. */
+const orphanLabels = new Map<string, Label[]>();
 
 const buildItem = (
   labelId: string,
   serviceId: number,
-  oil: OilSpec,
+  spec: OilSpec,
   createdAt: Date,
   mileage: number,
-  nextOilDate?: Date,
+  overrides: { nextOilDate?: Date; nextChangeInKm?: number } = {},
 ): LabelItem => {
-  const rule = nextChangeRule(serviceId, oil.composition);
+  const rule = nextChangeRule(serviceId, spec.composition);
   const nextDate =
-    serviceId <= 2 && nextOilDate ? nextOilDate : addMonths(createdAt, rule.months);
-  const nextKm = mileage + rule.km;
+    serviceId <= 2 && overrides.nextOilDate
+      ? overrides.nextOilDate
+      : addMonths(createdAt, rule.months);
+  const nextKm = overrides.nextChangeInKm ?? mileage + rule.km;
+  const isExpired = nextDate.getTime() < Date.now();
   return {
     id: nextId("item"),
     labelId,
@@ -354,47 +447,49 @@ const buildItem = (
     lastChangeInKm: mileage,
     nextChangeDate: nextDate.toISOString(),
     nextChangeInKm: nextKm,
-    brand: oil.brand,
-    specification: `${oil.viscosity} ${oil.composition}`,
-    viscosity: oil.viscosity,
-    composition: oil.composition,
-    packageType: oil.packageType,
-    isExpired: nextDate.getTime() < Date.now(),
-    status: nextDate.getTime() < Date.now() ? "Vencido" : "Em dia",
+    brand: spec.brand,
+    specification: `${spec.viscosity} ${spec.composition}`,
+    viscosity: spec.viscosity,
+    composition: spec.composition,
+    packageType: spec.packageType,
+    isExpired,
+    status: isExpired ? "Expired" : "Reviewed",
   };
 };
 
 const buildRecord = (seed: VehicleSeed): VehicleRecord => {
   const vehicleId = nextId("vehicle");
   const customerId = nextId("customer");
+  const approved = seed.approvalStatus === 1;
 
-  const labels: Label[] = seed.labels.map((itemIds, index) => {
+  const labels: Label[] = seed.labels.map((labelSeed, index) => {
     const labelId = nextId("label");
-    // A mais recente fica a ~6 meses da próxima troca; as anteriores, a cada
-    // ~6 meses para trás (com pequena variação, para não parecer gerado).
-    const daysToNext = seed.daysToNext ?? 90;
-    const createdAt = daysFromNow(daysToNext - 182 - index * (178 + (index % 2) * 9));
-    createdAt.setHours(9 + ((index * 3) % 8), 10 + ((index * 17) % 45), 0, 0);
-    const mileage = seed.lastMileage - index * (9_400 + (index % 2) * 600);
-    const fromOther = seed.otherStore?.includes(index) ?? false;
-    const nextOilDate = index === 0 && seed.daysToNext !== null ? daysFromNow(seed.daysToNext) : undefined;
+    const staff = STAFF[labelSeed.by];
+    const createdAt = atDaysAgo(labelSeed.daysAgo, ...labelSeed.time);
+    const nextOilDate =
+      index === 0 && seed.daysToNext !== undefined
+        ? daysFromToday(seed.daysToNext)
+        : undefined;
     return {
       id: labelId,
       vehicleId,
-      employeeId: fromOther ? OTHER_EMPLOYEE.id : MOCK_EMPLOYEE.id,
-      companyId: fromOther ? OTHER_COMPANY.id : MOCK_COMPANY.id,
+      employeeId: staff.id,
+      companyId: staff.company.id,
       vehicleLicensePlate: seed.plate,
-      employeeName: fromOther ? OTHER_EMPLOYEE.name : MOCK_EMPLOYEE.name,
-      companyName: fromOther ? OTHER_COMPANY.name : MOCK_COMPANY.name,
+      employeeName: staff.name,
+      companyName: staff.company.name,
       createdAt: createdAt.toISOString(),
-      mileage,
-      itemsApplied: itemIds.map((serviceId) =>
-        buildItem(labelId, serviceId, seed.oil, createdAt, mileage, nextOilDate),
+      mileage: labelSeed.mileage,
+      itemsApplied: labelSeed.items.map((serviceId) =>
+        buildItem(labelId, serviceId, labelSeed.oil, createdAt, labelSeed.mileage, {
+          nextOilDate,
+        }),
       ),
     };
   });
 
   const latest = labels[0];
+  const createdAt = atDaysAgo(approved ? 760 : 3, 10, 0).toISOString();
   const vehicle: Vehicle = {
     id: vehicleId,
     customerId,
@@ -402,26 +497,27 @@ const buildRecord = (seed: VehicleSeed): VehicleRecord => {
     brand: seed.brand,
     model: seed.model,
     year: seed.year,
-    currentMileage: seed.lastMileage,
-    approvalStatus: 1,
-    approvalStatusDescription: "Aprovado",
-    approvedByEmployeeId: MOCK_EMPLOYEE.id,
-    approvalDate: daysFromNow(-400).toISOString(),
-    createdAt: daysFromNow(-420).toISOString(),
+    currentMileage: latest?.mileage ?? null,
+    approvalStatus: seed.approvalStatus,
+    approvalStatusDescription: approved ? "Approved" : "WaitingApproval",
+    approvedByEmployeeId: approved ? MOCK_EMPLOYEE.id : null,
+    approvalDate: approved ? atDaysAgo(750, 10, 0).toISOString() : null,
+    createdAt,
     lastEvaluationDate: latest?.createdAt ?? null,
     lastEvaluationMileage: latest?.mileage ?? null,
     isMain: true,
     labels,
   };
 
-  const customer: Customer = {
+  const customerRecord: Customer = {
     id: customerId,
     name: seed.customer.name,
-    email: seed.customer.email,
+    email: `${seed.customer.name.split(" ")[0].toLowerCase()}@email.com`,
     phoneNumber: seed.customer.phone,
-    isActive: true,
-    approvalStatus: 1,
-    approvalStatusDescription: "Aprovado",
+    cpf: seed.customer.cpf,
+    isActive: approved,
+    approvalStatus: seed.approvalStatus,
+    approvalStatusDescription: vehicle.approvalStatusDescription,
     hasProfilePhoto: false,
     lastCompany: { id: MOCK_COMPANY.id, name: MOCK_COMPANY.name },
     vehicles: [],
@@ -437,105 +533,119 @@ const buildRecord = (seed: VehicleSeed): VehicleRecord => {
     },
   };
 
-  return { vehicle, customer };
+  return { vehicle, customer: customerRecord };
 };
 
 const ensureSeeded = () => {
   if (vehicles.size > 0) return;
   SEEDS.forEach((seed) => vehicles.set(seed.plate, buildRecord(seed)));
+  for (let i = 0; i < FILLER_COUNT; i++) {
+    const seed = fillerSeed(i);
+    if (!vehicles.has(seed.plate)) vehicles.set(seed.plate, buildRecord(seed));
+  }
+};
+
+const findByVehicleId = (vehicleId: string) => {
+  ensureSeeded();
+  return [...vehicles.values()].find((r) => r.vehicle.id === vehicleId) ?? null;
 };
 
 // ------------------------------------------------------------- Consultas ---
 
-const withVehicles = (record: VehicleRecord): Customer => ({
-  ...record.customer,
-  vehicles: [{ ...record.vehicle, labels: [] }],
-});
+export type LabelsFilter = {
+  EmployeeId?: string;
+  CompanyId?: string;
+  VehicleId?: string;
+  LicensePlate?: string;
+  DateFrom?: string;
+  DateTo?: string;
+};
+
+export type CreateLabelBody = {
+  companyId?: string;
+  employeeId?: string;
+  mileage: number;
+  itemsApplied: {
+    maintenanceType: number;
+    brand?: string;
+    composition?: string;
+    viscosity?: string;
+    type?: string;
+    nextChangeInKm?: number;
+  }[];
+};
+
+export type ApproveVehicleBody = {
+  licensePlate?: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+};
+
+const byNewest = (a: Label, b: Label) =>
+  new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
 
 export const db = {
-  /** Qualquer placa válida devolve um veículo (as desconhecidas são geradas). */
-  vehicleByPlate(plate: string): Vehicle {
+  /** Só placas cadastradas; as demais respondem 404 (P06). */
+  vehicleByPlate(plate: string): Vehicle | null {
     ensureSeeded();
-    let record = vehicles.get(plate);
-    if (!record) {
-      record = buildRecord(generatedSeed(plate));
-      vehicles.set(plate, record);
-    }
-    return record.vehicle;
+    return vehicles.get(plate)?.vehicle ?? null;
   },
 
   customerById(customerId: string): Customer | null {
     ensureSeeded();
     for (const record of vehicles.values()) {
-      if (record.customer.id === customerId) return withVehicles(record);
+      if (record.customer.id === customerId) {
+        return {
+          ...record.customer,
+          vehicles: [{ ...record.vehicle, labels: [] }],
+        };
+      }
     }
     return null;
   },
 
   labelsByVehicleId(vehicleId: string): Label[] | null {
+    return findByVehicleId(vehicleId)?.vehicle.labels ?? null;
+  },
+
+  labels(filter: LabelsFilter): Label[] {
     ensureSeeded();
-    for (const record of vehicles.values()) {
-      if (record.vehicle.id === vehicleId) return record.vehicle.labels;
-    }
-    return null;
+    const from = filter.DateFrom ? new Date(filter.DateFrom).getTime() : -Infinity;
+    const to = filter.DateTo ? new Date(filter.DateTo).getTime() : Infinity;
+    const plate = filter.LicensePlate?.toUpperCase();
+    return [
+      ...[...vehicles.values()].flatMap((record) => record.vehicle.labels),
+      ...[...orphanLabels.values()].flat(),
+    ]
+      .filter((label) => !filter.EmployeeId || label.employeeId === filter.EmployeeId)
+      .filter((label) => !filter.CompanyId || label.companyId === filter.CompanyId)
+      .filter((label) => !filter.VehicleId || label.vehicleId === filter.VehicleId)
+      .filter((label) => !plate || label.vehicleLicensePlate === plate)
+      .filter((label) => {
+        const time = new Date(label.createdAt).getTime();
+        return time >= from && time <= to;
+      })
+      .sort(byNewest);
   },
 
-  allLabels(): { label: Label; record: VehicleRecord }[] {
-    ensureSeeded();
-    return [...vehicles.values()]
-      .flatMap((record) => record.vehicle.labels.map((label) => ({ label, record })))
-      .sort(
-        (a, b) =>
-          new Date(b.label.createdAt).getTime() - new Date(a.label.createdAt).getTime(),
-      );
-  },
-
-  lookup(employeeId?: string, licensePlate?: string): LabelLookup[] {
-    return db
-      .allLabels()
-      .filter(({ label }) => !employeeId || label.employeeId === employeeId)
-      .filter(({ label }) => !licensePlate || label.vehicleLicensePlate === licensePlate)
-      .map(({ label, record }) => {
-        const created = new Date(label.createdAt);
-        return {
-          labelId: label.id,
-          customerName: record.customer.name,
-          vehicleName: `${record.vehicle.brand} ${record.vehicle.model} ${record.vehicle.year}`,
-          licensePlate: label.vehicleLicensePlate,
-          employeeName: label.employeeName,
-          generatedDate: created.toLocaleDateString("pt-BR"),
-          generatedTime: created.toLocaleTimeString("pt-BR", {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          totalLabels: record.vehicle.labels.length,
-        };
-      });
-  },
-
+  /**
+   * Cria a etiqueta no veículo cadastrado ou, sem cadastro (P06), guarda na
+   * placa. Devolve false se nenhum dos dois for informado.
+   */
   createLabel(
-    vehicleId: string,
-    body: {
-      companyId?: string;
-      employeeId?: string;
-      mileage: number;
-      itemsApplied: {
-        maintenanceType: number;
-        brand?: string;
-        composition?: string;
-        viscosity?: string;
-        type?: string;
-      }[];
-    },
+    target: { vehicleId?: string; licensePlate?: string },
+    body: CreateLabelBody,
   ): boolean {
     ensureSeeded();
-    const record = [...vehicles.values()].find((r) => r.vehicle.id === vehicleId);
-    if (!record) return false;
+    const record = target.vehicleId ? findByVehicleId(target.vehicleId) : null;
+    const plate = record?.vehicle.licensePlate ?? target.licensePlate?.toUpperCase();
+    if (!plate) return false;
 
     const labelId = nextId("label");
     const createdAt = new Date();
     const first = body.itemsApplied[0];
-    const oil: OilSpec = {
+    const spec: OilSpec = {
       brand: first?.brand ?? "",
       composition: first?.composition ?? "",
       viscosity: first?.viscosity ?? "",
@@ -543,25 +653,67 @@ export const db = {
     };
     const label: Label = {
       id: labelId,
-      vehicleId,
+      vehicleId: record?.vehicle.id ?? "",
       employeeId: MOCK_EMPLOYEE.id,
       companyId: MOCK_COMPANY.id,
-      vehicleLicensePlate: record.vehicle.licensePlate,
+      vehicleLicensePlate: plate,
       employeeName: MOCK_EMPLOYEE.name,
       companyName: MOCK_COMPANY.name,
       createdAt: createdAt.toISOString(),
       mileage: body.mileage,
-      // Óleo do motor primeiro: o Painel lê a especificação do primeiro item.
+      // Óleo do motor primeiro: as telas leem a especificação do primeiro item.
       itemsApplied: [...body.itemsApplied]
         .sort((a, b) => a.maintenanceType - b.maintenanceType)
         .map((item) =>
-          buildItem(labelId, item.maintenanceType, oil, createdAt, body.mileage),
+          buildItem(labelId, item.maintenanceType, spec, createdAt, body.mileage, {
+            nextChangeInKm: item.nextChangeInKm,
+          }),
         ),
     };
-    record.vehicle.labels = [label, ...record.vehicle.labels];
-    record.vehicle.currentMileage = body.mileage;
-    record.vehicle.lastEvaluationDate = label.createdAt;
-    record.vehicle.lastEvaluationMileage = body.mileage;
+
+    if (record) {
+      record.vehicle.labels = [label, ...record.vehicle.labels];
+      record.vehicle.currentMileage = body.mileage;
+      record.vehicle.lastEvaluationDate = label.createdAt;
+      record.vehicle.lastEvaluationMileage = body.mileage;
+    } else {
+      orphanLabels.set(plate, [label, ...(orphanLabels.get(plate) ?? [])]);
+    }
     return true;
+  },
+
+  /** P07: a loja aprova o cliente e pode corrigir os dados do carro. */
+  approveVehicle(vehicleId: string, body: ApproveVehicleBody): Vehicle | null {
+    const record = findByVehicleId(vehicleId);
+    if (!record) return null;
+    const oldPlate = record.vehicle.licensePlate;
+    const newPlate = body.licensePlate?.toUpperCase() || oldPlate;
+    if (newPlate !== oldPlate && vehicles.has(newPlate)) return null;
+
+    const now = new Date().toISOString();
+    record.vehicle = {
+      ...record.vehicle,
+      licensePlate: newPlate,
+      brand: body.brand?.trim() || record.vehicle.brand,
+      model: body.model?.trim() || record.vehicle.model,
+      year: body.year || record.vehicle.year,
+      approvalStatus: 1,
+      approvalStatusDescription: "Approved",
+      approvedByEmployeeId: MOCK_EMPLOYEE.id,
+      approvalDate: now,
+      labels: record.vehicle.labels.map((label) => ({
+        ...label,
+        vehicleLicensePlate: newPlate,
+      })),
+    };
+    record.customer = {
+      ...record.customer,
+      isActive: true,
+      approvalStatus: 1,
+      approvalStatusDescription: "Approved",
+    };
+    vehicles.delete(oldPlate);
+    vehicles.set(newPlate, record);
+    return record.vehicle;
   },
 };

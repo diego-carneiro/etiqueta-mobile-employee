@@ -30,3 +30,24 @@ export const getVehicleByLicensePlate = async (
   const response = await api.get(`/vehicles/${normalizedPlate}`);
   return response.data;
 };
+
+export interface ApproveVehicleParams {
+  licensePlate: string;
+  brand: string;
+  model: string;
+  year: number;
+}
+
+/**
+ * P07 Aprovar cliente: a loja confere o cliente, corrige o carro se preciso e
+ * aprova o cadastro pendente (approvalStatus 0 -> 1).
+ * PENDENTE BACKEND: rota ainda não existe no swagger; o mock responde em
+ * PATCH /vehicles/{vehicleId}/approve com o veículo atualizado.
+ */
+export const approveVehicle = async (
+  vehicleId: string,
+  params: ApproveVehicleParams,
+): Promise<Vehicle> => {
+  const response = await api.patch(`/vehicles/${vehicleId}/approve`, params);
+  return response.data;
+};

@@ -1,90 +1,106 @@
 import React, { useMemo } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Colors, Fonts, Spacing } from "@/src/constants/Styles";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Colors, Fonts } from "@/src/constants/Styles";
 import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
-import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
+import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
-import type { Label } from "@/src/api/services/labelsService";
-import { formatDate, formatKm, formatVehicleName } from "@/src/utils/format";
+import {
+  firstName,
+  formatDate,
+  formatKm,
+  formatVehicleName,
+  itemsList,
+} from "@/src/utils/format";
+import { getNextChange, sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { LoadingState } from "@/components/ui/LoadingState";
-import { Card, ItemChip, SectionLabel } from "@/components/ui/Brand";
+import { SectionLabel, SpecChip } from "@/components/ui/Brand";
+import { PlateHeader } from "@/components/ui/PlateHeader";
+import { ringStatusColor, StatusPill } from "@/components/ui/StatusRing";
 
-const itemNames = (label: Label) =>
-  (label.itemsApplied ?? [])
-    .map(getMaintenanceTypeLabel)
-    .filter((name): name is string => !!name);
-
-/** Todas as trocas de um veículo (canvas C10, "Todas as trocas"). */
-export default function VehicleHistoryScreen() {
-  const router = useRouter();
-  const params = useLocalSearchParams<{
-    vehicleId?: string;
-    licensePlate?: string;
-  }>();
-
-  const vehicleId = params.vehicleId ?? "";
+/** P10 Histórico completo da placa: todas as trocas, de todas as lojas. */
+export default function PlateHistoryScreen() {
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
-  const { data: labels, isFetching } = useLabelsByVehicleId(vehicleId);
-  const { data: vehicle } = useVehicleByLicensePlate(licensePlate);
+  const { data: vehicle, isLoading } = useVehicleByLicensePlate(licensePlate);
+  const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
-  const sorted = useMemo(
-    () =>
-      [...(labels ?? [])].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      ),
-    [labels],
-  );
+  const labels = useMemo(() => sortLabelsNewestFirst(vehicle?.labels), [vehicle]);
+  const next = useMemo(() => getNextChange(labels), [labels]);
 
-  if (isFetching && !labels) {
+  if (isLoading || !vehicle) {
     return <LoadingState message="Carregando histórico..." />;
   }
-
-  const kicker = [formatVehicleName(vehicle && { ...vehicle, year: null }), licensePlate]
-    .filter(Boolean)
-    .join(" · ")
-    .toUpperCase();
 
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
       showsVerticalScrollIndicator={false}
     >
-      {!!kicker && <SectionLabel color={Colors.primary}>{kicker}</SectionLabel>}
-      <SectionLabel style={styles.listLabel}>TODAS AS TROCAS</SectionLabel>
+      <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a placa" />
 
-      {sorted.length === 0 ? (
-        <Text style={styles.emptyText}>Nenhuma etiqueta registrada para este veículo.</Text>
+      <View style={styles.titleBlock}>
+        <SectionLabel color={Colors.primary}>
+          {formatVehicleName(vehicle).toUpperCase()}
+        </SectionLabel>
+        <Text style={styles.h1}>Histórico completo</Text>
+        <Text style={styles.subtitle}>
+          Cliente: {customer?.name ?? "…"} · todas as lojas
+        </Text>
+      </View>
+
+      <View style={styles.nextCard}>
+        <View style={styles.diamondBox}>
+          <View style={[styles.diamond, { backgroundColor: ringStatusColor(next.status) }]} />
+        </View>
+        <View style={styles.nextText}>
+          <Text style={styles.nextTitle}>Próxima troca</Text>
+          <Text style={styles.nextSub}>
+            {next.date ? `${next.date} ou ${next.km}` : "Sem previsão"}
+          </Text>
+        </View>
+        <StatusPill status={next.status} small />
+      </View>
+
+      {labels.length === 0 ? (
+        <Text style={styles.empty}>Nenhuma troca registrada nesta placa.</Text>
       ) : (
-        sorted.map((label) => (
-          <TouchableOpacity
-            key={label.id}
-            activeOpacity={0.7}
-            onPress={() =>
-              router.push({
-                pathname: "/home/vehicle/label-detail",
-                params: { vehicleId, licensePlate, labelId: label.id },
-              })
-            }
-          >
-            <Card style={styles.row}>
-              <View style={styles.rowTop}>
-                <Text style={styles.rowDate}>{formatDate(label.createdAt)}</Text>
-                <Text style={styles.rowKm}>{formatKm(label.mileage)}</Text>
+        labels.map((label) => {
+          const items = label.itemsApplied ?? [];
+          const names = items
+            .map(getMaintenanceTypeLabel)
+            .filter((name): name is string => !!name);
+          const oil = items.find((item) => item.providedServiceId === 1) ?? items[0];
+          const specs = oil
+            ? [oil.brand, oil.viscosity, oil.composition, oil.packageType].filter(
+                (value): value is string => !!value,
+              )
+            : [];
+          return (
+            <View key={label.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                <Text style={styles.cardDate}>{formatDate(label.createdAt)}</Text>
+                <Text style={styles.cardKm}>{formatKm(label.mileage)}</Text>
               </View>
-              <Text style={styles.rowStore}>
+              <Text style={styles.cardStore}>
                 {label.companyName ?? "Loja não informada"}
+                {label.employeeName ? ` · por ${firstName(label.employeeName)}` : ""}
               </Text>
-              <View style={styles.chips}>
-                {itemNames(label).map((name) => (
-                  <ItemChip key={name} label={name} />
-                ))}
-              </View>
-            </Card>
-          </TouchableOpacity>
-        ))
+              {specs.length > 0 && (
+                <View style={styles.chips}>
+                  {specs.map((spec) => (
+                    <SpecChip key={spec} label={spec} small />
+                  ))}
+                </View>
+              )}
+              <Text style={styles.cardItems}>{itemsList(names)}</Text>
+            </View>
+          );
+        })
       )}
     </ScrollView>
   );
@@ -97,51 +113,106 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
-    gap: 12,
+    paddingBottom: 14,
+    gap: 14,
   },
-  listLabel: {
-    marginTop: 4,
+  titleBlock: {
+    gap: 6,
   },
-  emptyText: {
+  h1: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    lineHeight: 28,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
+  },
+  subtitle: {
     fontFamily: Fonts.body,
+    fontSize: 14,
     color: Colors.textSecondary,
-    fontSize: 15,
-    textAlign: "center",
-    marginTop: Spacing.xl,
   },
-  row: {
+  nextCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  diamondBox: {
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  diamond: {
+    width: 17,
+    height: 17,
+    borderWidth: 2,
+    borderColor: Colors.badgeDark,
+    transform: [{ rotate: "45deg" }],
+  },
+  nextText: {
+    flex: 1,
+  },
+  nextTitle: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  nextSub: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  card: {
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     gap: 8,
   },
-  rowTop: {
+  cardTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "baseline",
     gap: 12,
   },
-  rowDate: {
+  cardDate: {
     fontFamily: Fonts.display,
-    fontSize: 18,
-    letterSpacing: 0.4,
+    fontSize: 17,
     color: Colors.textPrimary,
   },
-  rowKm: {
+  cardKm: {
     fontFamily: Fonts.bodyBold,
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  rowStore: {
+  cardStore: {
     fontFamily: Fonts.body,
-    fontSize: 14,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
   chips: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
+  },
+  cardItems: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textPrimary,
+  },
+  empty: {
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    textAlign: "center",
+    marginTop: 12,
   },
 });

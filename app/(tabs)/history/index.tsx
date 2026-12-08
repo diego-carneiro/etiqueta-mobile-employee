@@ -4,157 +4,146 @@ import {
   FlatList,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, Search, X } from "lucide-react-native";
-import { BorderRadius, Colors, Fonts, Spacing } from "@/src/constants/Styles";
 import { authStorage } from "@/src/api/authStorage";
-import { useEmployeeLabelsLookupInfinite } from "@/src/api/hooks/useLabels";
-import type { LabelLookup } from "@/src/api/services/labelsService";
-import { LoadingState } from "@/components/ui/LoadingState";
-import { PageTitle } from "@/components/ui/Brand";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
+import { useLabelsCount, useLabelsInfinite } from "@/src/api/hooks/useLabels";
+import type { Label, LabelsQueryParams } from "@/src/api/services/labelsService";
+import { Colors, Fonts } from "@/src/constants/Styles";
+import { firstName, formatDayTime, serviceSummary } from "@/src/utils/format";
+import { lastDaysStart, todayStart } from "@/src/utils/periods";
+import { PageTitle } from "@/components/ui/Brand";
+import { FilterPill } from "@/components/ui/Choice";
 
-const PLATE_LENGTH = 7;
+type Period = "today" | "week" | "month";
 
-const normalizePlate = (value: string) =>
-  value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, PLATE_LENGTH);
+const PERIODS: { id: Period; label: string; from: () => string }[] = [
+  { id: "today", label: "Hoje", from: todayStart },
+  { id: "week", label: "7 dias", from: () => lastDaysStart(7) },
+  { id: "month", label: "Mês", from: () => lastDaysStart(30) },
+];
 
-export default function HistoryScreen() {
+/** P08 Etiquetas registradas pela loja no período. */
+export default function StoreLabelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [employeeId, setEmployeeId] = useState("");
-  const [search, setSearch] = useState("");
+  const [period, setPeriod] = useState<Period>("today");
 
   useEffect(() => {
     authStorage.getUserId().then((id) => setEmployeeId(id ?? ""));
   }, []);
 
-  // Placa completa: filtra no servidor. Parcial: filtra o que já foi carregado.
-  const serverPlate = search.length === PLATE_LENGTH ? search : "";
+  const { data: employee } = useEmployeeById(employeeId);
+  const companyId = employee?.companyId ?? "";
+  const enabled = !!companyId;
+
+  const filters = useMemo(
+    () =>
+      Object.fromEntries(
+        PERIODS.map((p) => [p.id, { CompanyId: companyId, DateFrom: p.from() }]),
+      ) as Record<Period, LabelsQueryParams>,
+    [companyId],
+  );
+
+  const counts = {
+    today: useLabelsCount(filters.today, enabled).data,
+    week: useLabelsCount(filters.week, enabled).data,
+    month: useLabelsCount(filters.month, enabled).data,
+  };
 
   const {
     data,
     isLoading,
     isError,
-    isFetchingNextPage,
-    hasNextPage,
+    refetch,
+    isRefetching,
     fetchNextPage,
-  } = useEmployeeLabelsLookupInfinite(employeeId, serverPlate);
-  const { data: employee } = useEmployeeById(employeeId);
+    hasNextPage,
+    isFetchingNextPage,
+  } = useLabelsInfinite(filters[period], enabled);
 
-  const items = useMemo(() => {
-    const all = data?.pages.flatMap((page) => page.data ?? []) ?? [];
-    if (!search || serverPlate) return all;
-    return all.filter((item) =>
-      normalizePlate(item.licensePlate ?? "").includes(search),
-    );
-  }, [data, search, serverPlate]);
+  const labels = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
 
-  const renderItem = ({ item }: { item: LabelLookup }) => (
-    <TouchableOpacity
-      style={styles.row}
-      activeOpacity={0.7}
-      onPress={() =>
-        router.push({
-          pathname: "/history/label-detail",
-          params: {
-            labelId: item.labelId,
-            licensePlate: item.licensePlate ?? "",
-          },
-        })
-      }
-    >
-      <View style={styles.rowInfo}>
-        <View style={styles.rowTop}>
-          <Text style={styles.rowPlate}>{item.licensePlate ?? "—"}</Text>
-          <Text style={styles.rowDate}>
-            {[item.generatedDate, item.generatedTime].filter(Boolean).join(" · ")}
-          </Text>
-        </View>
-        <Text style={styles.rowCustomer} numberOfLines={1}>
-          {item.customerName ?? "Cliente não informado"}
-        </Text>
-        {!!item.vehicleName && (
-          <Text style={styles.rowVehicle} numberOfLines={1}>
-            {item.vehicleName}
-          </Text>
-        )}
-      </View>
-      <ChevronRight size={20} color={Colors.textSecondary} />
-    </TouchableOpacity>
-  );
+  const openPlate = (label: Label) => {
+    if (!label.vehicleLicensePlate) return;
+    router.push({
+      pathname: "/home/customer-info",
+      params: { licensePlate: label.vehicleLicensePlate },
+    });
+  };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + Spacing.lg }]}>
-      <View style={styles.header}>
+    <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
+      <View style={styles.top}>
         <PageTitle
-          kicker={employee?.companyName?.toUpperCase() ?? undefined}
-          title="Histórico"
+          kicker={(employee?.companyName ?? " ").toUpperCase()}
+          title="Etiquetas registradas"
+          size={26}
         />
-        <Text style={styles.subtitle}>Etiquetas emitidas por você.</Text>
+        <View style={styles.filters} accessibilityRole="radiogroup">
+          {PERIODS.map((p) => (
+            <FilterPill
+              key={p.id}
+              label={counts[p.id] === undefined ? p.label : `${p.label} · ${counts[p.id]}`}
+              selected={period === p.id}
+              onPress={() => setPeriod(p.id)}
+            />
+          ))}
+        </View>
       </View>
 
-      <View style={styles.searchBox}>
-        <Search size={20} color={Colors.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          value={search}
-          onChangeText={(text) => setSearch(normalizePlate(text))}
-          placeholder="Buscar por placa"
-          placeholderTextColor={Colors.textLight}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          importantForAutofill="no"
-          maxLength={PLATE_LENGTH}
-        />
-        {!!search && (
-          <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
-            <X size={18} color={Colors.textSecondary} />
+      <FlatList
+        data={labels}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        onRefresh={refetch}
+        refreshing={isRefetching && !isFetchingNextPage}
+        onEndReachedThreshold={0.4}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+        }}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.row}
+            activeOpacity={0.7}
+            onPress={() => openPlate(item)}
+            accessibilityRole="button"
+          >
+            <View style={styles.rowLine}>
+              <Text style={styles.plate}>{item.vehicleLicensePlate ?? "—"}</Text>
+              <Text style={styles.time}>{formatDayTime(item.createdAt)}</Text>
+            </View>
+            <View style={styles.rowLine}>
+              <Text style={styles.service} numberOfLines={1}>
+                {serviceSummary(item.itemsApplied)}
+              </Text>
+              <Text style={styles.employee}>{firstName(item.employeeName)}</Text>
+            </View>
           </TouchableOpacity>
         )}
-      </View>
-
-      {isLoading || !employeeId ? (
-        <LoadingState message="Carregando histórico..." />
-      ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.labelId}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          onEndReachedThreshold={0.4}
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) {
-              fetchNextPage();
-            }
-          }}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
+        ListEmptyComponent={
+          isLoading || !enabled ? (
+            <ActivityIndicator color={Colors.primary} style={styles.loading} />
+          ) : (
+            <Text style={styles.empty}>
               {isError
-                ? "Não foi possível carregar o histórico."
-                : search
-                  ? "Nenhuma etiqueta encontrada para esta placa."
-                  : "Nenhuma etiqueta registrada ainda."}
+                ? "Não foi possível carregar as etiquetas."
+                : "Nenhuma etiqueta registrada neste período."}
             </Text>
-          }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator
-                color={Colors.primary}
-                style={styles.footerLoading}
-              />
-            ) : null
-          }
-        />
-      )}
+          )
+        }
+        ListFooterComponent={
+          isFetchingNextPage ? (
+            <ActivityIndicator color={Colors.primary} style={styles.loading} />
+          ) : null
+        }
+      />
     </View>
   );
 }
@@ -163,91 +152,66 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  top: {
     paddingHorizontal: 20,
+    gap: 14,
   },
-  header: {
-    gap: 6,
-    marginBottom: Spacing.md,
-  },
-  subtitle: {
-    fontFamily: Fonts.body,
-    fontSize: 15,
-    color: Colors.textSecondary,
-  },
-  searchBox: {
+  filters: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    backgroundColor: Colors.cardBg,
-    borderWidth: 1.5,
-    borderColor: Colors.inputBorder,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    height: 54,
-    marginBottom: Spacing.md,
+    flexWrap: "wrap",
+    gap: 8,
   },
-  searchInput: {
-    flex: 1,
-    fontFamily: Fonts.display,
-    fontSize: 17,
-    letterSpacing: 2,
-    color: Colors.textPrimary,
-    paddingVertical: 0,
-  },
-  listContent: {
-    paddingBottom: Spacing.xl,
-    gap: 12,
-  },
-  emptyText: {
-    fontFamily: Fonts.body,
-    color: Colors.textSecondary,
-    fontSize: 15,
-    textAlign: "center",
-    marginTop: Spacing.xl,
+  list: {
+    padding: 20,
+    paddingTop: 14,
+    gap: 10,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
     backgroundColor: Colors.cardBg,
-    borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  rowInfo: {
-    flex: 1,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     gap: 4,
   },
-  rowTop: {
+  rowLine: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
-    gap: Spacing.sm,
+    gap: 12,
   },
-  rowPlate: {
+  plate: {
     fontFamily: Fonts.display,
     fontSize: 18,
-    color: Colors.textPrimary,
     letterSpacing: 1.8,
+    color: Colors.textPrimary,
   },
-  rowDate: {
+  time: {
     fontFamily: Fonts.bodyBold,
     fontSize: 13,
     color: Colors.textSecondary,
   },
-  rowCustomer: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: 15,
-    color: Colors.textPrimary,
-  },
-  rowVehicle: {
+  service: {
+    flex: 1,
     fontFamily: Fonts.body,
     fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  employee: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
-  footerLoading: {
-    marginVertical: Spacing.md,
+  loading: {
+    marginTop: 24,
+  },
+  empty: {
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    textAlign: "center",
+    marginTop: 24,
   },
 });

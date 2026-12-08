@@ -4,6 +4,7 @@ import {
   StyleProp,
   StyleSheet,
   Text,
+  TextStyle,
   TouchableOpacity,
   View,
   ViewStyle,
@@ -29,6 +30,7 @@ type Props = {
   disabled?: boolean;
   icon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 };
 
 export function Button({
@@ -39,6 +41,7 @@ export function Button({
   disabled = false,
   icon,
   style,
+  textStyle,
 }: Props) {
   const isInactive = disabled || loading;
   const textColor = variant === "secondary" ? Colors.primary : Colors.cardBg;
@@ -62,7 +65,7 @@ export function Button({
       ) : (
         <View style={styles.content}>
           {icon}
-          <Text style={[styles.text, { color: textColor }]}>{title}</Text>
+          <Text style={[styles.text, { color: textColor }, textStyle]}>{title}</Text>
         </View>
       )}
     </TouchableOpacity>
@@ -97,7 +100,7 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.sm,
+    gap: 10,
   },
   text: {
     fontFamily: Fonts.heading,

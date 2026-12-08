@@ -5,11 +5,11 @@ import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, Fonts } from "@/src/constants/Styles";
 
-/** Abas visíveis, na ordem do canvas, com os ícones de traço do novo visual. */
+/** Abas do canvas "App Parceiro" (TabParceiro): Placa, Histórico e Perfil. */
 const TABS: Record<string, { title: string; icon: string }> = {
   home: {
-    title: "Início",
-    icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+    title: "Placa",
+    icon: "M3 7h18v10H3zM7 11h2M11 11h6",
   },
   history: {
     title: "Histórico",

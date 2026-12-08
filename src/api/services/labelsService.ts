@@ -38,6 +38,7 @@ export interface LabelItemCreateParams {
   viscosity?: string;
   composition?: string;
   type?: string;
+  /** KM absoluto da próxima troca, quando a loja altera o prazo sugerido. */
   nextChangeInKm?: number;
 }
 
@@ -48,12 +49,20 @@ export interface CreateLabelParams {
   itemsApplied: LabelItemCreateParams[];
 }
 
+/**
+ * Cria a etiqueta no veículo cadastrado (header vehicleId). Placa sem
+ * cadastro (P06) vai só com a placa (header licensePlate).
+ * PENDENTE BACKEND: o POST /labels hoje exige vehicleId; registrar troca em
+ * placa sem cadastro depende de suporte no backend.
+ */
 export const createLabel = async (
-  vehicleId: string,
+  target: { vehicleId?: string; licensePlate: string },
   params: CreateLabelParams,
 ): Promise<void> => {
   await api.post("/labels", params, {
-    headers: { vehicleId },
+    headers: target.vehicleId
+      ? { vehicleId: target.vehicleId }
+      : { licensePlate: target.licensePlate },
   });
 };
 

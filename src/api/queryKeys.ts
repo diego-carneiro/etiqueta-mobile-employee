@@ -9,12 +9,9 @@ export const queryKeys = {
     byPlate: (plate: string) => ["vehicles", "plate", plate] as const,
   },
   labels: {
-    byEmployee: (employeeId: string, page: number, pageSize: number) =>
-      ["labels", "employee", employeeId, page, pageSize] as const,
+    list: (filter: object) => ["labels", "list", filter] as const,
+    count: (filter: object) => ["labels", "count", filter] as const,
     byVehicle: (vehicleId: string) => ["labels", "vehicle", vehicleId] as const,
-    canEdit: (labelId: string) => ["labels", labelId, "canEdit"] as const,
-    lookup: (employeeId: string, licensePlate: string) =>
-      ["labels", "lookup", employeeId, licensePlate] as const,
   },
   catalogs: {
     brands: ["catalogs", "brands"] as const,

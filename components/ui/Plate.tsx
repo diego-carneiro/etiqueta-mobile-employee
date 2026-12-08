@@ -8,16 +8,24 @@ type Props = {
   small?: boolean;
   /** Placa vazia (placeholder): letras em cinza. */
   empty?: boolean;
+  /** Ocupa toda a largura disponível (campo de busca do P02). */
+  fullWidth?: boolean;
   /** Substitui o texto da placa (ex.: um TextInput para digitar). */
   children?: React.ReactNode;
 };
 
 /** Placa Mercosul do novo visual: faixa azul "BRASIL" e contorno preto. */
-export function Plate({ plate = "", small = false, empty = false, children }: Props) {
+export function Plate({
+  plate = "",
+  small = false,
+  empty = false,
+  fullWidth = false,
+  children,
+}: Props) {
   const size = small ? SMALL : LARGE;
   return (
     <View
-      style={[styles.plate, { width: size.width }]}
+      style={[styles.plate, fullWidth ? styles.fullWidth : { width: size.width }]}
       accessibilityRole="image"
       accessibilityLabel={`Placa ${plate}`}
     >
@@ -45,11 +53,11 @@ export function Plate({ plate = "", small = false, empty = false, children }: Pr
 const SMALL = { width: 150, band: 8, font: 22, padV: 2 };
 const LARGE = { width: 300, band: 11, font: 42, padV: 6 };
 
-/** Estilo do texto da placa grande, para um TextInput dentro da placa. */
+/** Estilo do texto da placa de busca (P02), para um TextInput dentro da placa. */
 export const plateInputTextStyle = {
   fontFamily: Fonts.display,
-  fontSize: LARGE.font,
-  letterSpacing: 5.5,
+  fontSize: 40,
+  letterSpacing: 5.6,
   color: Colors.badgeDark,
   textAlign: "center" as const,
 };
@@ -62,6 +70,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     backgroundColor: Colors.cardBg,
+  },
+  fullWidth: {
+    alignSelf: "stretch",
   },
   band: {
     backgroundColor: Colors.primary,

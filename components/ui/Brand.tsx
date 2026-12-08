@@ -17,11 +17,21 @@ export function SectionLabel({
 }
 
 /** Título de página: rótulo azul opcional acima e título em caixa alta. */
-export function PageTitle({ kicker, title }: { kicker?: string; title: string }) {
+export function PageTitle({
+  kicker,
+  title,
+  size = 28,
+}: {
+  kicker?: string;
+  title: string;
+  size?: number;
+}) {
   return (
     <View style={styles.pageTitle}>
       {!!kicker && <SectionLabel color={Colors.primary}>{kicker}</SectionLabel>}
-      <Text style={styles.h1}>{title}</Text>
+      <Text style={[styles.h1, { fontSize: size, lineHeight: Math.round(size * 1.08) }]}>
+        {title}
+      </Text>
     </View>
   );
 }
@@ -38,10 +48,10 @@ export function Card({
 }
 
 /** Chip escuro das especificações do óleo (Mobil, 5W-30...). */
-export function SpecChip({ label }: { label: string }) {
+export function SpecChip({ label, small = false }: { label: string; small?: boolean }) {
   return (
-    <View style={styles.specChip}>
-      <Text style={styles.specChipText}>{label}</Text>
+    <View style={[styles.specChip, small && styles.specChipSmall]}>
+      <Text style={[styles.specChipText, small && styles.specChipTextSmall]}>{label}</Text>
     </View>
   );
 }
@@ -131,6 +141,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 999,
     backgroundColor: Colors.badgeDark,
+  },
+  specChipSmall: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  specChipTextSmall: {
+    fontSize: 12,
+    letterSpacing: 0,
   },
   specChipText: {
     fontFamily: Fonts.heading,

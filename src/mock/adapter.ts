@@ -104,8 +104,17 @@ const route = (
   }
 
   // --- Veículo e cliente
+  if (method === "patch" && (match = path.match(/^\/vehicles\/([^/]+)\/approve$/))) {
+    const vehicle = db.approveVehicle(match[1], body ?? {});
+    return vehicle
+      ? { status: 200, data: vehicle }
+      : { status: 409, data: { message: "Não foi possível aprovar: confira a placa." } };
+  }
   if (method === "get" && (match = path.match(/^\/vehicles\/([A-Za-z0-9]+)$/))) {
-    return { status: 200, data: db.vehicleByPlate(match[1].toUpperCase()) };
+    const vehicle = db.vehicleByPlate(match[1].toUpperCase());
+    return vehicle
+      ? { status: 200, data: vehicle }
+      : { status: 404, data: { message: "Veículo não encontrado." } };
   }
   if (method === "get" && (match = path.match(/^\/customers\/([^/]+)$/))) {
     const customer = db.customerById(match[1]);
@@ -116,31 +125,22 @@ const route = (
 
   // --- Etiquetas
   if (method === "post" && path === "/labels") {
-    const vehicleId = header(config, "vehicleId") ?? "";
-    return db.createLabel(vehicleId, body)
+    const created = db.createLabel(
+      {
+        vehicleId: header(config, "vehicleId"),
+        licensePlate: header(config, "licensePlate"),
+      },
+      body,
+    );
+    return created
       ? { status: 201, data: "" }
       : { status: 404, data: { message: "Veículo não encontrado." } };
   }
-  if (method === "get" && path === "/labels/lookup") {
-    const plate = params.LicensePlate ? String(params.LicensePlate).toUpperCase() : undefined;
-    return { status: 200, data: paginate(db.lookup(params.EmployeeId, plate), config) };
-  }
   if (method === "get" && path === "/labels") {
-    const labels = db
-      .allLabels()
-      .map(({ label }) => label)
-      .filter((label) => !params.EmployeeId || label.employeeId === params.EmployeeId)
-      .filter((label) => !params.VehicleId || label.vehicleId === params.VehicleId);
-    return { status: 200, data: paginate(labels, config) };
+    return { status: 200, data: paginate(db.labels(params), config) };
   }
   if (method === "get" && (match = path.match(/^\/labels\/history\/([^/]+)$/))) {
-    return {
-      status: 200,
-      data: db
-        .allLabels()
-        .map(({ label }) => label)
-        .filter((label) => label.employeeId === match![1]),
-    };
+    return { status: 200, data: db.labels({ EmployeeId: match[1] }) };
   }
   if (method === "get" && (match = path.match(/^\/labels\/([^/]+)\/canEdit$/))) {
     return { status: 200, data: true };

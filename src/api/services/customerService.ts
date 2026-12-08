@@ -22,6 +22,11 @@ export interface Customer {
   name: string;
   email: string;
   phoneNumber: string;
+  /**
+   * CPF do cliente, mostrado mascarado no P07 (Aprovar cliente).
+   * PENDENTE BACKEND: confirmar o nome do campo no GET /customers/{id}.
+   */
+  cpf?: string | null;
   isActive: boolean;
   approvalStatus: number;
   approvalStatusDescription: string;
