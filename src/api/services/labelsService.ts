@@ -121,3 +121,42 @@ export const getLabels = async (
 
   return response.data;
 };
+
+export interface LabelLookup {
+  labelId: string;
+  customerName: string | null;
+  vehicleName: string | null;
+  licensePlate: string | null;
+  employeeName: string | null;
+  generatedDate: string | null;
+  generatedTime: string | null;
+  totalLabels: number;
+}
+
+export interface LabelLookupPaginatedResponse {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  data: LabelLookup[];
+}
+
+/** Visão resumida do histórico (cliente, veículo, placa, funcionário, data). */
+export const getLabelsLookup = async (
+  params: LabelsQueryParams = {},
+  paginationHeaders?: LabelsPaginationHeaders,
+): Promise<LabelLookupPaginatedResponse> => {
+  const response = await api.get("/labels/lookup", {
+    params,
+    headers: {
+      ...(paginationHeaders?.page !== undefined
+        ? { page: String(paginationHeaders.page) }
+        : {}),
+      ...(paginationHeaders?.pageSize !== undefined
+        ? { pageSize: String(paginationHeaders.pageSize) }
+        : {}),
+    },
+  });
+
+  return response.data;
+};

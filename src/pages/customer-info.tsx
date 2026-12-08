@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import {
-  ActivityIndicator,
   Alert,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,8 +19,9 @@ import {
 import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import type { Label } from "@/src/api/services/labelsService";
-import { formatDate, getOilSpecs } from "@/src/utils/format";
+import { formatDate, formatKm, getOilSpecs } from "@/src/utils/format";
 import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -96,19 +97,29 @@ export default function CustomerInfoPage() {
     [sortedLabels],
   );
 
-  // Dias até a próxima troca mais próxima, considerando só a etiqueta mais
-  // recente (as anteriores já foram substituídas por ela). Negativo = vencido.
-  const daysToNextChange = useMemo(() => {
-    const items = sortedLabels[0]?.itemsApplied ?? [];
-    const nextDates = items
-      .map((item) => new Date(item.nextChangeDate).getTime())
-      .filter((time) => !Number.isNaN(time));
-
-    if (nextDates.length === 0) return null;
-
-    const soonest = Math.min(...nextDates);
-    return Math.round((startOfDay(soonest) - startOfDay(Date.now())) / DAY_MS);
+  // Item com a próxima troca mais próxima, considerando só a etiqueta mais
+  // recente (as anteriores já foram substituídas por ela).
+  const nextItem = useMemo(() => {
+    const items = (sortedLabels[0]?.itemsApplied ?? []).filter(
+      (item) => !Number.isNaN(new Date(item.nextChangeDate).getTime()),
+    );
+    if (items.length === 0) return null;
+    return items.reduce((soonest, item) =>
+      new Date(item.nextChangeDate) < new Date(soonest.nextChangeDate)
+        ? item
+        : soonest,
+    );
   }, [sortedLabels]);
+
+  // Dias até a próxima troca (data definida pelo backend: data da etiqueta +
+  // intervalo do item, hoje 6 meses). Negativo = vencido.
+  const daysToNextChange = nextItem
+    ? Math.round(
+        (startOfDay(new Date(nextItem.nextChangeDate).getTime()) -
+          startOfDay(Date.now())) /
+          DAY_MS,
+      )
+    : null;
 
   const ringStatus = getRingStatus(daysToNextChange);
   const ringColor = StatusColors[ringStatus];
@@ -141,7 +152,7 @@ export default function CustomerInfoPage() {
 
   const handleOpenHistory = () => {
     router.push({
-      pathname: "/vehicle/history",
+      pathname: "/home/vehicle/history",
       params: { vehicleId, licensePlate },
     });
   };
@@ -153,16 +164,14 @@ export default function CustomerInfoPage() {
     }
 
     router.push({
-      pathname: "/vehicle/label",
+      pathname: "/home/vehicle/label",
       params: { vehicleId, licensePlate },
     });
   };
 
   if (isFetching && !vehicle) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator color={Colors.primary} size="large" />
-      </View>
+      <LoadingState message="Carregando painel do veículo..." />
     );
   }
 
@@ -172,8 +181,16 @@ export default function CustomerInfoPage() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.plateBadge}>
-          <Text style={styles.plateBadgeText}>{licensePlate}</Text>
+        <View style={styles.topRow}>
+          <View style={styles.plateBadge}>
+            <Text style={styles.plateBadgeText}>{licensePlate}</Text>
+          </View>
+          <Image
+            source={require("@/assets/images/ed-isotipo-azul.png")}
+            style={styles.isotipo}
+            resizeMode="contain"
+            accessibilityLabel="Etiqueta Digital"
+          />
         </View>
 
         <View style={styles.infoRow}>
@@ -212,6 +229,17 @@ export default function CustomerInfoPage() {
           </View>
         </View>
 
+        {nextItem && (
+          <View style={styles.nextChangeBox}>
+            <Text style={styles.nextChangeLabel}>Próxima troca</Text>
+            <Text style={styles.nextChangeValue}>
+              {formatDate(nextItem.nextChangeDate)} ou{" "}
+              {formatKm(nextItem.nextChangeInKm)}
+            </Text>
+            <Text style={styles.nextChangeHint}>O que vencer primeiro</Text>
+          </View>
+        )}
+
         {timelineEntries.length > 0 && (
           <View style={styles.timeline}>
             {timelineEntries.map((entry, index) => (
@@ -243,31 +271,53 @@ export default function CustomerInfoPage() {
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xxl,
+    paddingTop: Spacing.lg,
     paddingBottom: Spacing.md,
   },
   scrollContent: {
     paddingBottom: Spacing.lg,
   },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.md,
+  },
+  isotipo: {
+    height: 48,
+    width: 77,
+  },
+  nextChangeBox: {
+    alignItems: "center",
+    marginTop: -Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  nextChangeLabel: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: FontSizes.xs,
+    color: Colors.textSecondary,
+  },
+  nextChangeValue: {
+    fontFamily: Fonts.heading,
+    fontSize: FontSizes.lg,
+    color: Colors.badgeDark,
+  },
+  nextChangeHint: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.xs,
+    color: Colors.textLight,
+  },
   plateBadge: {
-    alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: Colors.border,
     backgroundColor: Colors.cardBg,
     borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    marginBottom: Spacing.md,
   },
   plateBadgeText: {
     fontFamily: Fonts.heading,

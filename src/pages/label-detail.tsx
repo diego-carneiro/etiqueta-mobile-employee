@@ -1,13 +1,12 @@
 import React, { useMemo } from "react";
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { CheckCircle2 } from "lucide-react-native";
+import { CalendarClock, CheckCircle2 } from "lucide-react-native";
 import {
   BorderRadius,
   Colors,
@@ -20,6 +19,7 @@ import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import { formatDate, formatKm, getOilSpecs } from "@/src/utils/format";
+import { LoadingState } from "@/components/ui/LoadingState";
 
 /** Detalhe de uma etiqueta já registrada — somente leitura. */
 export default function LabelDetailScreen() {
@@ -30,11 +30,18 @@ export default function LabelDetailScreen() {
   }>();
 
   const labelId = params.labelId ?? "";
-  const vehicleId = params.vehicleId ?? "";
   const licensePlate = params.licensePlate ?? "";
 
-  const { data: labels, isLoading, isError } = useLabelsByVehicleId(vehicleId);
-  const { data: vehicle } = useVehicleByLicensePlate(licensePlate);
+  // Pelo Histórico (lookup) só temos a placa: o veículo vem dela.
+  const { data: vehicle, isLoading: isLoadingVehicle } =
+    useVehicleByLicensePlate(licensePlate);
+  const vehicleId = params.vehicleId || vehicle?.id || "";
+  const {
+    data: labels,
+    isLoading: isLoadingLabels,
+    isError,
+  } = useLabelsByVehicleId(vehicleId);
+  const isLoading = isLoadingLabels || (!params.vehicleId && isLoadingVehicle);
 
   const label = useMemo(
     () => labels?.find((item) => item.id === labelId),
@@ -43,16 +50,13 @@ export default function LabelDetailScreen() {
 
   const items = label?.itemsApplied ?? [];
   const oilSpecs = getOilSpecs(items[0]);
-  const itemNames = items
-    .map(getMaintenanceTypeLabel)
-    .filter((name): name is string => !!name);
+  const appliedItems = items
+    .map((item) => ({ item, name: getMaintenanceTypeLabel(item) }))
+    .filter((entry): entry is { item: typeof entry.item; name: string } => !!entry.name);
 
   if (isLoading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={Colors.primary} size="large" />
-        <Text style={styles.loadingText}>Carregando etiqueta...</Text>
-      </View>
+      <LoadingState message="Carregando etiqueta..." />
     );
   }
 
@@ -107,12 +111,21 @@ export default function LabelDetailScreen() {
         <View style={styles.divider} />
 
         <Text style={styles.fieldLabel}>Itens trocados</Text>
-        {itemNames.length > 0 ? (
+        {appliedItems.length > 0 ? (
           <View style={styles.itemsList}>
-            {itemNames.map((name) => (
-              <View key={name} style={styles.itemRow}>
+            {appliedItems.map(({ item, name }) => (
+              <View key={item.id ?? name} style={styles.itemRow}>
                 <CheckCircle2 size={18} color={Colors.primary} />
-                <Text style={styles.itemText}>{name}</Text>
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemText}>{name}</Text>
+                  <View style={styles.nextChangeRow}>
+                    <CalendarClock size={14} color={Colors.textSecondary} />
+                    <Text style={styles.nextChangeText}>
+                      Próxima troca: {formatDate(item.nextChangeDate)} ou{" "}
+                      {formatKm(item.nextChangeInKm)}
+                    </Text>
+                  </View>
+                </View>
               </View>
             ))}
           </View>
@@ -149,11 +162,6 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.md,
   },
-  loadingText: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.sm,
-    color: Colors.textSecondary,
-  },
   emptyText: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.sm,
@@ -166,7 +174,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.lg,
-    paddingTop: 56,
   },
   plateBadge: {
     alignSelf: "flex-start",
@@ -240,8 +247,22 @@ const styles = StyleSheet.create({
   },
   itemRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: Spacing.sm,
+  },
+  itemInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  nextChangeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  nextChangeText: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.xs,
+    color: Colors.textSecondary,
   },
   itemText: {
     fontFamily: Fonts.bodyMedium,

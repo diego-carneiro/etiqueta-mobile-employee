@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Image,
   Platform,
   SafeAreaView,
   StyleSheet,
@@ -110,7 +111,7 @@ export default function HomeScreen() {
     }
 
     router.push({
-      pathname: "/customer-info",
+      pathname: "/home/customer-info",
       params: {
         customerId: data.customerId,
         customerName,
@@ -124,6 +125,12 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
+        <Image
+          source={require("@/assets/images/ed-isotipo-azul.png")}
+          style={styles.isotipo}
+          resizeMode="contain"
+          accessibilityLabel="Etiqueta Digital"
+        />
         <Text style={styles.headerSubtitle}>Bem-vindo de volta,</Text>
         <Text style={styles.headerTitle}>{username}</Text>
       </View>
@@ -150,6 +157,8 @@ export default function HomeScreen() {
                 placeholderTextColor="#6B7280"
                 autoCapitalize="characters"
                 autoCorrect={false}
+                autoComplete="off"
+                importantForAutofill="no"
                 keyboardType="default"
                 maxLength={7}
                 style={styles.plateInput}
@@ -180,8 +189,13 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
   },
   header: {
-    paddingTop: Spacing.xxl,
+    paddingTop: Spacing.xl,
     paddingBottom: Spacing.lg,
+  },
+  isotipo: {
+    height: 48,
+    width: 77,
+    marginBottom: Spacing.lg,
   },
   headerSubtitle: {
     color: Colors.textSecondary,

@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import { ChevronRight } from "lucide-react-native";
 import { Colors, Fonts, FontSizes, Shadows, Spacing, BorderRadius } from "@/src/constants/Styles";
 import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
 import { formatDate, formatKm } from "@/src/utils/format";
+import { LoadingState } from "@/components/ui/LoadingState";
 
 export default function VehicleHistoryScreen() {
   const router = useRouter();
@@ -35,9 +35,7 @@ export default function VehicleHistoryScreen() {
 
   if (isFetching && !labels) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator color={Colors.primary} size="large" />
-      </View>
+      <LoadingState message="Carregando histórico..." />
     );
   }
 
@@ -58,7 +56,7 @@ export default function VehicleHistoryScreen() {
               activeOpacity={0.7}
               onPress={() =>
                 router.push({
-                  pathname: "/vehicle/label-detail",
+                  pathname: "/home/vehicle/label-detail",
                   params: { vehicleId, licensePlate, labelId: label.id },
                 })
               }
@@ -81,17 +79,11 @@ export default function VehicleHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: Spacing.lg,
-    paddingTop: 56,
+    paddingTop: Spacing.lg,
   },
   plateBadge: {
     alignSelf: "flex-start",

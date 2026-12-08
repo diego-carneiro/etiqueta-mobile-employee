@@ -8,6 +8,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: Colors.primary,
@@ -80,33 +81,6 @@ export default function TabLayout() {
         }}
       />
 
-      <Tabs.Screen
-        name="vehicle/label"
-        options={{
-          href: null,
-        }}
-      />
-
-      <Tabs.Screen
-        name="vehicle/label-detail"
-        options={{
-          href: null,
-        }}
-      />
-
-      <Tabs.Screen
-        name="vehicle/history"
-        options={{
-          href: null,
-        }}
-      />
-
-      <Tabs.Screen
-        name="customer-info"
-        options={{
-          href: null,
-        }}
-      />
     </Tabs>
   );
 }

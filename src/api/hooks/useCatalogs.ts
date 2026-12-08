@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   getBrands,
   getCompositions,
+  getNextChangePolicy,
   getPackageTypes,
   getViscosities,
   type Brand,
@@ -59,4 +60,24 @@ export const usePackageTypes = () =>
     queryKey: queryKeys.catalogs.types,
     queryFn: getPackageTypes,
     staleTime: CATALOG_STALE_TIME,
+  });
+
+/** Política de próxima troca para cada item selecionado na Nova etiqueta. */
+export const useNextChangePolicies = (
+  providedServiceIds: number[],
+  currentMileage: number,
+  composition?: string,
+) =>
+  useQueries({
+    queries: providedServiceIds.map((providedServiceId) => ({
+      queryKey: queryKeys.catalogs.nextChangePolicy(
+        providedServiceId,
+        currentMileage,
+        composition,
+      ),
+      queryFn: () =>
+        getNextChangePolicy({ providedServiceId, currentMileage, composition }),
+      enabled: currentMileage > 0,
+      staleTime: 5 * 60 * 1000,
+    })),
   });

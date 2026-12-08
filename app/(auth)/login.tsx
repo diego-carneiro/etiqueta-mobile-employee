@@ -21,6 +21,7 @@ import {
 } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
+import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
 import { useRouter } from "expo-router";
 
@@ -56,6 +57,9 @@ export default function LoginScreen() {
         email: email.trim(),
         password,
       });
+      // Pede para salvar a senha agora, e não mais tarde (ex.: ao trocar a
+      // foto do Perfil). Ver modules/autofill-commit.
+      await commitAutofill();
       router.replace("/(tabs)/home");
     } catch (error: any) {
       Alert.alert(

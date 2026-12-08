@@ -225,6 +225,12 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.footer}>
+          <Image
+            source={require("@/assets/images/ed-wordmark-azul.png")}
+            style={styles.wordmark}
+            resizeMode="contain"
+            accessibilityLabel="Etiqueta Digital"
+          />
           <Text style={styles.versionText}>
             Versão {Constants.expoConfig?.version ?? "—"}
           </Text>
@@ -453,6 +459,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.sm,
     gap: Spacing.xs,
+  },
+  wordmark: {
+    width: 160,
+    height: 39,
   },
   versionText: {
     fontFamily: Fonts.body,

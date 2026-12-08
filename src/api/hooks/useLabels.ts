@@ -8,6 +8,7 @@ import {
   createLabel,
   getLabels,
   getLabelsByVehicleId,
+  getLabelsLookup,
   type CreateLabelParams,
 } from "../services/labelsService";
 import { queryKeys } from "../queryKeys";
@@ -26,12 +27,19 @@ export const useEmployeeLabelsPage = (
 
 const EMPLOYEE_LABELS_PAGE_SIZE = 10;
 
-export const useEmployeeLabelsInfinite = (employeeId: string) =>
+/** Histórico do funcionário (com nome do cliente), com filtro opcional de placa. */
+export const useEmployeeLabelsLookupInfinite = (
+  employeeId: string,
+  licensePlate: string,
+) =>
   useInfiniteQuery({
-    queryKey: ["labels", "employee", employeeId, "infinite"],
+    queryKey: queryKeys.labels.lookup(employeeId, licensePlate),
     queryFn: ({ pageParam }) =>
-      getLabels(
-        { EmployeeId: employeeId },
+      getLabelsLookup(
+        {
+          EmployeeId: employeeId,
+          ...(licensePlate ? { LicensePlate: licensePlate } : {}),
+        },
         { page: pageParam, pageSize: EMPLOYEE_LABELS_PAGE_SIZE },
       ),
     initialPageParam: 1,
@@ -67,6 +75,7 @@ export const useCreateLabel = () => {
         queryKey: queryKeys.vehicles.byPlate(variables.licensePlate),
       });
       queryClient.invalidateQueries({ queryKey: ["labels", "employee"] });
+      queryClient.invalidateQueries({ queryKey: ["labels", "lookup"] });
     },
   });
 };

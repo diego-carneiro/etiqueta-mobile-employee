@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
@@ -28,11 +27,13 @@ import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import {
   useBrands,
   useCompositions,
+  useNextChangePolicies,
   usePackageTypes,
   useViscosities,
 } from "@/src/api/hooks/useCatalogs";
 import { useCreateLabel } from "@/src/api/hooks/useLabels";
-import { formatKm } from "@/src/utils/format";
+import { formatDate, formatKm } from "@/src/utils/format";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/SelectField";
 
@@ -59,6 +60,22 @@ const FIELD_ORDER: (keyof FormValues)[] = [
   "packageType",
   "selectedTypes",
 ];
+
+const addMonths = (months: number) => {
+  const date = new Date();
+  date.setMonth(date.getMonth() + months);
+  return date.toISOString();
+};
+
+/** Evita uma consulta da política de troca a cada dígito do KM. */
+const useDebouncedValue = <T,>(value: T, delayMs = 500) => {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+};
 
 const formatMileageInput = (value: number) =>
   value ? formatKm(value).replace(" km", "") : "";
@@ -117,6 +134,13 @@ export default function LabelScreen() {
     useViscosities(selectedComposition || undefined);
   const { data: packageTypes, isLoading: isLoadingPackageTypes } =
     usePackageTypes();
+
+  const debouncedMileage = useDebouncedValue(Number(watch("mileage")) || 0);
+  const nextChangeQueries = useNextChangePolicies(
+    selectedTypes,
+    debouncedMileage,
+    selectedComposition || undefined,
+  );
 
   const { mutateAsync: createLabelMutation, isPending: isSaving } =
     useCreateLabel();
@@ -186,9 +210,7 @@ export default function LabelScreen() {
 
   if (isLoadingUser || (!!employeeId && isLoadingEmployee)) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator color={Colors.primary} size="large" />
-      </View>
+      <LoadingState message="Carregando formulário..." />
     );
   }
 
@@ -221,6 +243,8 @@ export default function LabelScreen() {
                 placeholder="0"
                 placeholderTextColor={Colors.textLight}
                 keyboardType="number-pad"
+                autoComplete="off"
+                importantForAutofill="no"
                 value={formatMileageInput(Number(field.value) || 0)}
                 onChangeText={(text) =>
                   field.onChange(Number(text.replace(/\D/g, "")) || 0)
@@ -325,6 +349,42 @@ export default function LabelScreen() {
         {!!errors.selectedTypes && (
           <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
         )}
+
+        {selectedTypes.length > 0 && (
+          <>
+            <Text style={styles.sectionTitle}>Próxima troca</Text>
+            <View style={styles.nextChangeCard}>
+              {debouncedMileage <= 0 ? (
+                <Text style={styles.nextChangeHint}>
+                  Informe o KM atual para calcular a próxima troca.
+                </Text>
+              ) : (
+                MAINTENANCE_TYPE_OPTIONS.filter((option) =>
+                  selectedTypes.includes(option.value),
+                ).map((option) => {
+                  const query =
+                    nextChangeQueries[selectedTypes.indexOf(option.value)];
+                  const policy = query?.data;
+                  return (
+                    <View key={option.value} style={styles.nextChangeRow}>
+                      <Text style={styles.nextChangeLabel}>{option.label}</Text>
+                      <Text style={styles.nextChangeValue}>
+                        {policy
+                          ? `${formatDate(addMonths(policy.intervalMonths))} ou ${formatKm(policy.suggestedAbsoluteNextChangeInKm)}`
+                          : query?.isError
+                            ? "Indisponível"
+                            : "Calculando..."}
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+              <Text style={styles.nextChangeHint}>
+                O que vencer primeiro (data ou KM).
+              </Text>
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -339,16 +399,38 @@ export default function LabelScreen() {
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: 56,
+  },
+  nextChangeCard: {
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  nextChangeRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: Spacing.sm,
+  },
+  nextChangeLabel: {
+    flex: 1,
+    fontFamily: Fonts.bodyMedium,
+    fontSize: FontSizes.sm,
+    color: Colors.textPrimary,
+  },
+  nextChangeValue: {
+    fontFamily: Fonts.headingSemibold,
+    fontSize: FontSizes.sm,
+    color: Colors.badgeDark,
+  },
+  nextChangeHint: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.xs,
+    color: Colors.textSecondary,
   },
   scrollContent: {
     padding: Spacing.lg,
