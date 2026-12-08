@@ -11,18 +11,13 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronRight, Search, X } from "lucide-react-native";
-import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Shadows,
-  Spacing,
-} from "@/src/constants/Styles";
+import { BorderRadius, Colors, Fonts, Spacing } from "@/src/constants/Styles";
 import { authStorage } from "@/src/api/authStorage";
 import { useEmployeeLabelsLookupInfinite } from "@/src/api/hooks/useLabels";
 import type { LabelLookup } from "@/src/api/services/labelsService";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { PageTitle } from "@/components/ui/Brand";
+import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 
 const PLATE_LENGTH = 7;
 
@@ -50,6 +45,7 @@ export default function HistoryScreen() {
     hasNextPage,
     fetchNextPage,
   } = useEmployeeLabelsLookupInfinite(employeeId, serverPlate);
+  const { data: employee } = useEmployeeById(employeeId);
 
   const items = useMemo(() => {
     const all = data?.pages.flatMap((page) => page.data ?? []) ?? [];
@@ -89,16 +85,22 @@ export default function HistoryScreen() {
           </Text>
         )}
       </View>
-      <ChevronRight size={20} color={Colors.textLight} />
+      <ChevronRight size={20} color={Colors.textSecondary} />
     </TouchableOpacity>
   );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + Spacing.lg }]}>
-      <Text style={styles.title}>Histórico</Text>
+      <View style={styles.header}>
+        <PageTitle
+          kicker={employee?.companyName?.toUpperCase() ?? undefined}
+          title="Histórico"
+        />
+        <Text style={styles.subtitle}>Etiquetas emitidas por você.</Text>
+      </View>
 
       <View style={styles.searchBox}>
-        <Search size={18} color={Colors.textSecondary} />
+        <Search size={20} color={Colors.textSecondary} />
         <TextInput
           style={styles.searchInput}
           value={search}
@@ -161,41 +163,45 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: 20,
   },
-  title: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.xxl,
-    color: Colors.badgeDark,
+  header: {
+    gap: 6,
     marginBottom: Spacing.md,
+  },
+  subtitle: {
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    color: Colors.textSecondary,
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
     backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
     borderRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
-    minHeight: 48,
+    height: 54,
     marginBottom: Spacing.md,
   },
   searchInput: {
     flex: 1,
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.md,
-    letterSpacing: 1.5,
-    color: Colors.badgeDark,
-    paddingVertical: Spacing.sm,
+    fontFamily: Fonts.display,
+    fontSize: 17,
+    letterSpacing: 2,
+    color: Colors.textPrimary,
+    paddingVertical: 0,
   },
   listContent: {
     paddingBottom: Spacing.xl,
+    gap: 12,
   },
   emptyText: {
     fontFamily: Fonts.body,
     color: Colors.textSecondary,
-    fontSize: FontSizes.sm,
+    fontSize: 15,
     textAlign: "center",
     marginTop: Spacing.xl,
   },
@@ -204,43 +210,41 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.sm,
     backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.sm,
-    ...Shadows.card,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   rowInfo: {
     flex: 1,
-    gap: 2,
+    gap: 4,
   },
   rowTop: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
     gap: Spacing.sm,
   },
   rowPlate: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
-    letterSpacing: 1.5,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    color: Colors.textPrimary,
+    letterSpacing: 1.8,
   },
   rowDate: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.xs,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
   rowCustomer: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.sm,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   rowVehicle: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
+    fontSize: 14,
     color: Colors.textSecondary,
   },
   footerLoading: {

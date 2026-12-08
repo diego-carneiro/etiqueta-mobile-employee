@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
+    borderRadius: BorderRadius.xxl,
     paddingVertical: Spacing.xl,
     paddingHorizontal: Spacing.xl,
     alignItems: "center",
@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
     ...Shadows.card,
   },
   message: {
-    fontFamily: Fonts.bodySemibold,
+    fontFamily: Fonts.bodyBold,
     fontSize: FontSizes.md,
     color: Colors.textPrimary,
     textAlign: "center",

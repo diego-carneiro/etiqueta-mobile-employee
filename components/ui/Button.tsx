@@ -16,11 +16,10 @@ import {
   Spacing,
 } from "@/src/constants/Styles";
 
-// Padrão do manual: principal azul, secundário com contorno azul,
-// vermelho (danger) só para a confirmação de "Sair".
-export type ButtonVariant = "primary" | "secondary" | "danger";
-
-const DANGER = "#DC2626";
+// Novo visual: pílula em Oxanium. Principal azul, secundário com contorno
+// azul, escuro (preto da marca) para "Sair do perfil" e vermelho (danger)
+// só para a confirmação de saída.
+export type ButtonVariant = "primary" | "secondary" | "dark" | "danger";
 
 type Props = {
   title: string;
@@ -72,8 +71,8 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
-    borderRadius: BorderRadius.md,
+    minHeight: 56,
+    borderRadius: BorderRadius.full,
     paddingHorizontal: Spacing.lg,
     alignItems: "center",
     justifyContent: "center",
@@ -86,8 +85,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.primary,
   },
+  dark: {
+    backgroundColor: Colors.badgeDark,
+  },
   danger: {
-    backgroundColor: DANGER,
+    backgroundColor: Colors.error,
   },
   disabled: {
     opacity: 0.45,
@@ -98,7 +100,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   text: {
-    fontFamily: Fonts.bodyBold,
-    fontSize: FontSizes.md,
+    fontFamily: Fonts.heading,
+    fontSize: 17,
+    letterSpacing: 0.7,
   },
 });

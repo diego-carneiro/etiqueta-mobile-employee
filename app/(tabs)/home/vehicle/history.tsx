@@ -1,18 +1,21 @@
 import React, { useMemo } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
-import { Colors, Fonts, FontSizes, Shadows, Spacing, BorderRadius } from "@/src/constants/Styles";
+import { Colors, Fonts, Spacing } from "@/src/constants/Styles";
+import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
-import { formatDate, formatKm } from "@/src/utils/format";
+import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import type { Label } from "@/src/api/services/labelsService";
+import { formatDate, formatKm, formatVehicleName } from "@/src/utils/format";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { Card, ItemChip, SectionLabel } from "@/components/ui/Brand";
 
+const itemNames = (label: Label) =>
+  (label.itemsApplied ?? [])
+    .map(getMaintenanceTypeLabel)
+    .filter((name): name is string => !!name);
+
+/** Todas as trocas de um veículo (canvas C10, "Todas as trocas"). */
 export default function VehicleHistoryScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -24,6 +27,7 @@ export default function VehicleHistoryScreen() {
   const licensePlate = params.licensePlate ?? "";
 
   const { data: labels, isFetching } = useLabelsByVehicleId(vehicleId);
+  const { data: vehicle } = useVehicleByLicensePlate(licensePlate);
 
   const sorted = useMemo(
     () =>
@@ -34,47 +38,55 @@ export default function VehicleHistoryScreen() {
   );
 
   if (isFetching && !labels) {
-    return (
-      <LoadingState message="Carregando histórico..." />
-    );
+    return <LoadingState message="Carregando histórico..." />;
   }
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.plateBadge}>
-        <Text style={styles.plateBadgeText}>{licensePlate}</Text>
-      </View>
+  const kicker = [formatVehicleName(vehicle && { ...vehicle, year: null }), licensePlate]
+    .filter(Boolean)
+    .join(" · ")
+    .toUpperCase();
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {sorted.length === 0 ? (
-          <Text style={styles.emptyText}>Nenhuma etiqueta registrada para este veículo.</Text>
-        ) : (
-          sorted.map((label) => (
-            <TouchableOpacity
-              key={label.id}
-              style={styles.row}
-              activeOpacity={0.7}
-              onPress={() =>
-                router.push({
-                  pathname: "/home/vehicle/label-detail",
-                  params: { vehicleId, licensePlate, labelId: label.id },
-                })
-              }
-            >
-              <View style={styles.rowInfo}>
-                <Text style={styles.rowDate}>
-                  {formatDate(label.createdAt)} · {formatKm(label.mileage)}
-                </Text>
-                <Text style={styles.rowStore}>
-                  Loja {label.companyName ?? "—"}
-                </Text>
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {!!kicker && <SectionLabel color={Colors.primary}>{kicker}</SectionLabel>}
+      <SectionLabel style={styles.listLabel}>TODAS AS TROCAS</SectionLabel>
+
+      {sorted.length === 0 ? (
+        <Text style={styles.emptyText}>Nenhuma etiqueta registrada para este veículo.</Text>
+      ) : (
+        sorted.map((label) => (
+          <TouchableOpacity
+            key={label.id}
+            activeOpacity={0.7}
+            onPress={() =>
+              router.push({
+                pathname: "/home/vehicle/label-detail",
+                params: { vehicleId, licensePlate, labelId: label.id },
+              })
+            }
+          >
+            <Card style={styles.row}>
+              <View style={styles.rowTop}>
+                <Text style={styles.rowDate}>{formatDate(label.createdAt)}</Text>
+                <Text style={styles.rowKm}>{formatKm(label.mileage)}</Text>
               </View>
-              <ChevronRight size={20} color={Colors.textLight} />
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
-    </View>
+              <Text style={styles.rowStore}>
+                {label.companyName ?? "Loja não informada"}
+              </Text>
+              <View style={styles.chips}>
+                {itemNames(label).map((name) => (
+                  <ItemChip key={name} label={name} />
+                ))}
+              </View>
+            </Card>
+          </TouchableOpacity>
+        ))
+      )}
+    </ScrollView>
   );
 }
 
@@ -82,56 +94,54 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
   },
-  plateBadge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    backgroundColor: Colors.cardBg,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.lg,
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xl,
+    gap: 12,
   },
-  plateBadgeText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
-    letterSpacing: 2,
-    color: Colors.badgeDark,
+  listLabel: {
+    marginTop: 4,
   },
   emptyText: {
     fontFamily: Fonts.body,
     color: Colors.textSecondary,
-    fontSize: FontSizes.sm,
+    fontSize: 15,
     textAlign: "center",
     marginTop: Spacing.xl,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.sm,
-    ...Shadows.card,
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 8,
   },
-  rowInfo: {
-    flex: 1,
-    gap: 2,
+  rowTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    gap: 12,
   },
   rowDate: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    letterSpacing: 0.4,
+    color: Colors.textPrimary,
+  },
+  rowKm: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
   rowStore: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.sm,
+    fontSize: 14,
     color: Colors.textSecondary,
+  },
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
   },
 });

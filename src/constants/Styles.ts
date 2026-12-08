@@ -1,46 +1,54 @@
+/**
+ * Tema do "novo visual" (canvas App Motorista — novo visual), aplicado ao app
+ * do funcionário. Paleta do manual: #121CFA, #5EC667, #00020E, #E5F4FF.
+ */
 export const Colors = {
   primary: '#121CFA',      // Azul principal (manual da marca)
-  secondary: '#F97316',    // Laranja (alertas/destaque)
-  
+  secondary: '#FF9A3C',    // Laranja (atenção)
+
   success: '#5EC667',      // Verde (manual da marca)
-  warning: '#F59E0B',      // Amarelo
-  error: '#EF4444',        // Vermelho
-  
-  background: '#E5F4FF',   // Fundo geral do app (azul claro da marca)
-  cardBg: '#FFFFFF',       // Fundo dos cards
-  
-  badgeNeutral: '#E5F4FF', // Badges claros
-  badgeDark: '#00020E',    // Badges escuros (preto da marca)
-  
-  textPrimary: '#334155',  // Texto principal
-  textSecondary: '#64748B', // Texto secundário
-  textLight: '#94A3B8',    // Texto terciário
-  
-  border: '#E2E8F0',       // Bordas sutis
-  
-  overlay: 'rgba(0, 0, 0, 0.5)',
+  warning: '#FF9A3C',      // Laranja de atenção
+  error: '#D62828',        // Vermelho (vencido / erro)
+
+  background: '#F4F9FF',   // Fundo geral das telas
+  cardBg: '#FFFFFF',       // Fundo dos cards e campos
+
+  badgeNeutral: '#E5F4FF', // Azul muito claro (chips claros, avatar, trilho do anel)
+  badgeDark: '#00020E',    // Preto da marca (títulos, chips escuros, botão escuro)
+  onDark: '#E5F4FF',       // Texto sobre o preto da marca
+
+  textPrimary: '#00020E',  // Texto principal
+  textSecondary: '#4A5170', // Texto secundário e rótulos
+  textLight: '#6B7590',    // Placeholder e texto terciário
+
+  border: '#DCE6F5',       // Contorno de cards e divisórias
+  inputBorder: '#9AA6BF',  // Contorno de campos
+
+  overlay: 'rgba(0, 2, 14, 0.5)',
   whiteTransparent: 'rgba(255, 255, 255, 0.2)',
   whiteTransparent80: 'rgba(255, 255, 255, 0.8)',
 };
 
-// Status do anel de próxima manutenção (Painel)
+// Anel da próxima troca (regra do manual, canvas "Aviso da Home").
 export const StatusColors = {
-  ok: '#5EC667',       // Verde — 10 a 180 dias
-  warning: '#F97316',  // Laranja — 2 a 9 dias
-  expired: '#EF4444',  // Vermelho — vencido
-  pending: '#121CFA',  // Azul — pendente
+  ok: '#5EC667',       // EM DIA — 15 dias ou mais
+  warning: '#FF9A3C',  // ATENÇÃO — 3 a 14 dias
+  expired: '#D62828',  // TROQUE JÁ (0 a 2 dias) / VENCIDA
+  pending: '#9AA6BF',  // SEM REGISTRO
 };
 
 // Fontes da marca: Oxanium (títulos, placa e valores) e Manrope (textos).
 // No Android, fontWeight não seleciona o peso de fontes customizadas,
 // por isso cada peso é uma família própria.
 export const Fonts = {
+  display: 'Oxanium_800ExtraBold',
   heading: 'Oxanium_700Bold',
   headingSemibold: 'Oxanium_600SemiBold',
   body: 'Manrope_400Regular',
   bodyMedium: 'Manrope_500Medium',
   bodySemibold: 'Manrope_600SemiBold',
   bodyBold: 'Manrope_700Bold',
+  bodyExtraBold: 'Manrope_800ExtraBold',
 };
 
 export const Spacing = {
@@ -55,8 +63,8 @@ export const Spacing = {
 export const BorderRadius = {
   xs: 4,
   sm: 8,
-  md: 12,
-  lg: 16,
+  md: 14,
+  lg: 18,
   xl: 20,
   xxl: 24,
   full: 999, 
@@ -82,12 +90,10 @@ export const FontWeights = {
 };
 
 export const Shadows = {
+  // Novo visual: cards planos, com contorno fino e sem sombra.
   card: {
-    shadowColor: '#CBD5E1',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#DCE6F5',
   },
   button: {
     shadowColor: '#000',

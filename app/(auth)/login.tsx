@@ -7,44 +7,27 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  Image,
   Alert,
-  Keyboard,
+  ScrollView,
 } from "react-native";
-import {
-  Colors,
-  Spacing,
-  BorderRadius,
-  Fonts,
-  FontSizes,
-  Shadows,
-} from "@/src/constants/Styles";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Colors, Spacing, BorderRadius, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
+import { InlineNotice } from "@/components/ui/Brand";
+import { Logo } from "@/components/brand/Logo";
 import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
+import { MOCK_LOGIN, MOCK_MODE } from "@/src/mock/config";
 import { useRouter } from "expo-router";
 
 export default function LoginScreen() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [email, setEmail] = useState(MOCK_MODE ? MOCK_LOGIN.email : "");
+  const [password, setPassword] = useState(MOCK_MODE ? MOCK_LOGIN.password : "");
+  const [showForgotNotice, setShowForgotNotice] = useState(false);
   const { mutateAsync: login, isPending: isLoading } = useEmployeeLogin();
-
-  React.useEffect(() => {
-    const showSub = Keyboard.addListener("keyboardDidShow", () => {
-      setIsKeyboardVisible(true);
-    });
-    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
-      setIsKeyboardVisible(false);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -76,32 +59,28 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View
-        style={[
+      <ScrollView
+        contentContainerStyle={[
           styles.content,
-          isKeyboardVisible && styles.contentKeyboardVisible,
+          { paddingTop: insets.top + 56, paddingBottom: insets.bottom + Spacing.xl },
         ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {!isKeyboardVisible && (
-          <View style={styles.logoContainer}>
-            <Image
-              source={require("../../assets/images/big-icon.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-          </View>
-        )}
+        <View style={styles.hero}>
+          <Logo width={220} />
+          <Text style={styles.h1}>Você sabe o que o seu carro precisa.</Text>
+        </View>
 
-        <View
-          style={[
-            styles.formContainer,
-            isKeyboardVisible && styles.formContainerKeyboardVisible,
-          ]}
-        >
-          <View style={styles.inputContainer}>
+        <View style={styles.form}>
+          <View style={styles.field}>
+            <Text style={styles.label} nativeID="login-email">
+              E-mail
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="Email"
+              accessibilityLabelledBy="login-email"
+              placeholder="voce@email.com"
               placeholderTextColor={Colors.textLight}
               value={email}
               onChangeText={setEmail}
@@ -112,10 +91,14 @@ export default function LoginScreen() {
             />
           </View>
 
-          <View style={styles.inputContainer}>
+          <View style={styles.field}>
+            <Text style={styles.label} nativeID="login-password">
+              Senha
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="Senha"
+              accessibilityLabelledBy="login-password"
+              placeholder="Sua senha"
               placeholderTextColor={Colors.textLight}
               value={password}
               onChangeText={setPassword}
@@ -125,14 +108,25 @@ export default function LoginScreen() {
             />
           </View>
 
-          <TouchableOpacity style={styles.forgotPassword} disabled={isLoading}>
-            <Text style={styles.forgotPasswordText}>Esqueceu a senha?</Text>
+          <TouchableOpacity
+            style={styles.forgot}
+            disabled={isLoading}
+            onPress={() => setShowForgotNotice(true)}
+            hitSlop={8}
+          >
+            <Text style={styles.forgotText}>Esqueci a senha</Text>
           </TouchableOpacity>
+          {showForgotNotice && <InlineNotice text="Disponível em breve" />}
 
           <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
         </View>
 
-      </View>
+        {MOCK_MODE && (
+          <Text style={styles.mockHint}>
+            Modo mock: qualquer e-mail e senha entram como o funcionário de teste.
+          </Text>
+        )}
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -140,62 +134,68 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#E5F4FF",
+    backgroundColor: Colors.background,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: Spacing.lg,
-    justifyContent: "center",
+    gap: 28,
   },
-  contentKeyboardVisible: {
-    justifyContent: "flex-start",
-    paddingTop: Spacing.xxl,
-  },
-
-  logoContainer: {
+  hero: {
     alignItems: "center",
-    marginBottom: Spacing.lg,
+    gap: 18,
   },
-  logo: {
-    width: "70%",
-    maxWidth: 260,
-    height: undefined,
-    aspectRatio: 1,
-  },
-
-  formContainer: {
-    flex: 0,
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
-  },
-  formContainerKeyboardVisible: {
-    marginTop: Spacing.lg,
-  },
-
-  inputContainer: {
-    marginBottom: Spacing.md,
-  },
-  input: {
-    backgroundColor: Colors.background,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.md,
+  h1: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    lineHeight: 29,
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    textAlign: "center",
     color: Colors.textPrimary,
+  },
+  form: {
+    backgroundColor: Colors.cardBg,
     borderWidth: 1,
     borderColor: Colors.border,
+    borderRadius: BorderRadius.xxl,
+    padding: 22,
+    gap: 16,
   },
-
-  forgotPassword: {
-    alignSelf: "center",
-    marginBottom: Spacing.lg,
+  field: {
+    gap: 6,
   },
-  forgotPasswordText: {
-    fontSize: FontSizes.sm,
+  label: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  input: {
+    height: 54,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
+    borderRadius: BorderRadius.md,
+    paddingHorizontal: 16,
+    fontFamily: Fonts.body,
+    fontSize: 17,
+    color: Colors.textPrimary,
+    backgroundColor: Colors.cardBg,
+  },
+  forgot: {
+    alignSelf: "flex-end",
+    paddingVertical: 4,
+  },
+  forgotText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.primary,
-    fontFamily: Fonts.bodySemibold,
+    textDecorationLine: "underline",
   },
-
+  mockHint: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: Colors.textSecondary,
+    textAlign: "center",
+  },
 });

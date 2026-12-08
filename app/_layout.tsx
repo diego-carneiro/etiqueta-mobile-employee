@@ -8,16 +8,19 @@ import {
   useFonts,
   Oxanium_600SemiBold,
   Oxanium_700Bold,
+  Oxanium_800ExtraBold,
 } from "@expo-google-fonts/oxanium";
 import {
   Manrope_400Regular,
   Manrope_500Medium,
   Manrope_600SemiBold,
   Manrope_700Bold,
+  Manrope_800ExtraBold,
 } from "@expo-google-fonts/manrope";
 
 import { queryClient } from "../src/api/queryClient";
 import { authStorage } from "../src/api/authStorage";
+import { MockBadge } from "../src/mock/MockBadge";
 import Splash from "./Splash";
 
 SplashScreen.preventAutoHideAsync();
@@ -30,10 +33,12 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Oxanium_600SemiBold,
     Oxanium_700Bold,
+    Oxanium_800ExtraBold,
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
     Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
   // Se a fonte falhar, segue com a fonte do sistema em vez de travar no splash.
   const fontsReady = fontsLoaded || !!fontError;
@@ -96,6 +101,7 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
+        <MockBadge />
       </QueryClientProvider>
     </View>
   );

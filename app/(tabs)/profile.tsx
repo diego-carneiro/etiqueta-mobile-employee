@@ -10,20 +10,23 @@ import {
   Alert,
   Image,
 } from "react-native";
-import { LogOut, AlertCircle, Bell, ChevronRight } from "lucide-react-native";
-import * as ImagePicker from "expo-image-picker";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  Colors,
-  Spacing,
-  BorderRadius,
-  Fonts,
-  FontSizes,
-  Shadows,
-  IconSizes,
-} from "@/src/constants/Styles";
+  LogOut,
+  AlertCircle,
+  Bell,
+  Camera,
+  ChevronRight,
+  FileText,
+  Menu,
+} from "lucide-react-native";
+import * as ImagePicker from "expo-image-picker";
+import { Colors, Spacing, BorderRadius, Fonts, IconSizes } from "@/src/constants/Styles";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { Button } from "@/components/ui/Button";
+import { Card, InlineNotice, SectionLabel } from "@/components/ui/Brand";
+import { Logo } from "@/components/brand/Logo";
 import { authStorage } from "@/src/api/authStorage";
 import {
   useEmployeeById,
@@ -38,6 +41,9 @@ export default function ProfileScreen() {
   const [username, setUsername] = useState("Usuário");
   const [employeeId, setEmployeeId] = useState("");
   const [profileImageUri, setProfileImageUri] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [showNotificationNotice, setShowNotificationNotice] = useState(false);
+  const insets = useSafeAreaInsets();
   const { mutateAsync: uploadProfilePhoto, isPending: isUploadingPhoto } =
     useUploadEmployeeProfilePhoto();
   const { data: employee } = useEmployeeById(employeeId);
@@ -60,7 +66,13 @@ export default function ProfileScreen() {
     loadProfileData();
   }, []);
 
+  const handleOpenTerms = () => {
+    setMenuOpen(false);
+    router.push("/termsOfUse");
+  };
+
   const handleLogoutPress = () => {
+    setMenuOpen(false);
     setShowLogoutModal(true);
     Animated.timing(fadeAnim, {
       toValue: 1,
@@ -153,84 +165,123 @@ export default function ProfileScreen() {
     }
   };
 
+  const displayName = employee?.name ?? username;
+  const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+
   return (
     <View style={styles.container}>
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.profileCard}>
-          <View style={styles.avatarContainer}>
-            <TouchableOpacity
-              style={styles.avatar}
-              activeOpacity={0.85}
-              onPress={handlePickProfileImage}
-              disabled={isUploadingPhoto}
-            >
-              {profileImageUri ? (
-                <Image source={{ uri: profileImageUri }} style={styles.avatarImage} />
-              ) : (
-                <View style={styles.avatarIcon}>
-                  <View style={styles.avatarIconHead} />
-                  <View style={styles.avatarIconBody} />
-                </View>
-              )}
-            </TouchableOpacity>
-            <Text style={styles.avatarHint}>
-              {isUploadingPhoto ? "Enviando foto..." : "Toque para alterar foto"}
-            </Text>
-          </View>
-
-          <Text style={styles.userName}>{username}</Text>
-
-          <View style={styles.statsContainer}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Loja atual</Text>
-              <Text style={styles.statValue}>
-                {employee?.companyName ?? "—"}
-              </Text>
-            </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Etiquetas emitidas</Text>
-              <Text style={styles.statValue}>
-                {labelsPage?.totalCount ?? "—"}
-              </Text>
-            </View>
-          </View>
+        <View style={styles.header}>
+          <View style={styles.headerSide} />
+          <Text style={styles.title}>Perfil</Text>
+          <TouchableOpacity
+            style={styles.headerSide}
+            onPress={() => setMenuOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityLabel="Menu"
+            hitSlop={8}
+          >
+            <Menu color={Colors.textPrimary} size={24} strokeWidth={2.2} />
+          </TouchableOpacity>
         </View>
 
-        <Text style={styles.sectionHeading}>Configuração</Text>
-        <View style={styles.menuCard}>
-          <TouchableOpacity style={styles.menuItem} activeOpacity={0.7}>
-            <View style={styles.menuIconContainer}>
-              <Bell color={Colors.textSecondary} size={IconSizes.sm} />
+        {menuOpen && (
+          <View style={[styles.menu, { top: insets.top + 12 + 48 }]}>
+            <TouchableOpacity style={styles.menuRow} onPress={handleOpenTerms}>
+              <Text style={styles.menuRowText}>Termos de uso</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.menuRow, styles.rowBorder]}
+              onPress={handleLogoutPress}
+            >
+              <Text style={styles.menuRowText}>Sair do perfil</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <Card style={styles.profileCard}>
+          <TouchableOpacity
+            style={styles.avatar}
+            activeOpacity={0.85}
+            onPress={handlePickProfileImage}
+            disabled={isUploadingPhoto}
+            accessibilityRole="button"
+            accessibilityLabel="Trocar foto de perfil"
+          >
+            {profileImageUri ? (
+              <Image source={{ uri: profileImageUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarInitial}>{initial}</Text>
+            )}
+            <View style={styles.cameraBadge}>
+              <Camera color="#FFFFFF" size={13} strokeWidth={2.4} />
             </View>
-            <Text style={styles.menuText}>Notificação</Text>
-            <ChevronRight color={Colors.textLight} size={IconSizes.sm} />
           </TouchableOpacity>
+          <View style={styles.profileInfo}>
+            <Text style={styles.userName} numberOfLines={2}>
+              {displayName}
+            </Text>
+            <Text style={styles.userEmail} numberOfLines={1}>
+              {employee?.email ?? "—"}
+            </Text>
+            {isUploadingPhoto && <Text style={styles.userEmail}>Enviando foto...</Text>}
+          </View>
+        </Card>
+
+        <View style={styles.stats}>
+          <Card style={styles.statCard}>
+            <SectionLabel style={styles.statLabel}>LOJA ATUAL</SectionLabel>
+            <Text style={styles.statStore} numberOfLines={2}>
+              {employee?.companyName ?? "—"}
+            </Text>
+          </Card>
+          <Card style={styles.statCard}>
+            <SectionLabel style={styles.statLabel}>ETIQUETAS EMITIDAS</SectionLabel>
+            <Text style={styles.statNumber}>{labelsPage?.totalCount ?? "—"}</Text>
+            <Text style={styles.statHint}>etiquetas registradas</Text>
+          </Card>
+        </View>
+
+        <View style={styles.section}>
+          <SectionLabel>CONFIGURAÇÃO</SectionLabel>
+          <Card style={styles.list}>
+            <TouchableOpacity
+              style={styles.listRow}
+              activeOpacity={0.7}
+              onPress={() => setShowNotificationNotice(true)}
+            >
+              <Bell color={Colors.primary} size={22} strokeWidth={2} />
+              <Text style={styles.listRowText}>Notificação</Text>
+              <ChevronRight color={Colors.textSecondary} size={18} strokeWidth={2.4} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.listRow, styles.rowBorder]}
+              activeOpacity={0.7}
+              onPress={handleOpenTerms}
+            >
+              <FileText color={Colors.primary} size={22} strokeWidth={2} />
+              <Text style={styles.listRowText}>Termos de uso</Text>
+              <ChevronRight color={Colors.textSecondary} size={18} strokeWidth={2.4} />
+            </TouchableOpacity>
+          </Card>
+          {showNotificationNotice && <InlineNotice text="Disponível em breve" />}
         </View>
 
         <View style={styles.bottomActions}>
           <Button
             title="Sair do perfil"
-            variant="secondary"
+            variant="dark"
             onPress={handleLogoutPress}
-            icon={
-              <LogOut color={Colors.primary} size={IconSizes.sm} strokeWidth={2.5} />
-            }
+            icon={<LogOut color="#FFFFFF" size={IconSizes.sm} strokeWidth={2.2} />}
           />
         </View>
 
         <View style={styles.footer}>
-          <Image
-            source={require("@/assets/images/ed-wordmark-azul.png")}
-            style={styles.wordmark}
-            resizeMode="contain"
-            accessibilityLabel="Etiqueta Digital"
-          />
+          <Logo width={150} />
           <Text style={styles.versionText}>
             Versão {Constants.expoConfig?.version ?? "—"}
           </Text>
@@ -243,14 +294,7 @@ export default function ProfileScreen() {
         animationType="none"
         onRequestClose={handleCloseModal}
       >
-        <Animated.View
-          style={[
-            styles.modalOverlay,
-            {
-              opacity: fadeAnim,
-            },
-          ]}
-        >
+        <Animated.View style={[styles.modalOverlay, { opacity: fadeAnim }]}>
           <TouchableOpacity
             style={styles.modalBackdrop}
             activeOpacity={1}
@@ -273,20 +317,17 @@ export default function ProfileScreen() {
               },
             ]}
           >
-            {/* Ícone de alerta */}
             <View style={styles.modalIconContainer}>
               <View style={styles.modalIconCircle}>
-                <AlertCircle color="#DC2626" size={40} strokeWidth={2} />
+                <AlertCircle color={Colors.error} size={40} strokeWidth={2} />
               </View>
             </View>
 
-            {/* Título e descrição */}
-            <Text style={styles.modalTitle}>Sair do Perfil</Text>
+            <Text style={styles.modalTitle}>Sair do perfil</Text>
             <Text style={styles.modalDescription}>
               Tem certeza que deseja sair? Você precisará fazer login novamente.
             </Text>
 
-            {/* Botões */}
             <View style={styles.modalButtons}>
               <Button
                 title="Cancelar"
@@ -314,219 +355,229 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: Spacing.lg,
-    paddingTop: 90,
+    paddingHorizontal: 20,
+    paddingBottom: Spacing.md,
+    gap: 14,
   },
-
-  profileCard: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    ...Shadows.card,
+    justifyContent: "space-between",
   },
-
-  avatarContainer: {
-    marginBottom: Spacing.md,
+  headerSide: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
+  },
+  menu: {
+    position: "absolute",
+    right: 20,
+    zIndex: 5,
+    elevation: 5,
+    width: 210,
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 18,
+    overflow: "hidden",
+    shadowColor: Colors.badgeDark,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+  },
+  menuRow: {
+    minHeight: 52,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+  },
+  menuRowText: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  rowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  profileCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 16,
   },
   avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: Colors.badgeNeutral,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 4,
-    borderColor: Colors.cardBg,
-    ...Shadows.button,
   },
   avatarImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 60,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
   },
-  avatarIcon: {
-    alignItems: "center",
+  avatarInitial: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    color: Colors.primary,
   },
-  avatarIconHead: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  avatarIconBody: {
-    width: 48,
-    height: 32,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: Colors.textSecondary,
-  },
-  avatarHint: {
-    marginTop: Spacing.sm,
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-    textAlign: "center",
-  },
-
-  userName: {
-    fontSize: FontSizes.xl,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.lg,
-  },
-
-  statsContainer: {
-    flexDirection: "row",
-    width: "100%",
-    gap: Spacing.md,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  statLabel: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-    textAlign: "center",
-    marginBottom: 4,
-  },
-  statValue: {
-    fontSize: FontSizes.xxl,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: 2,
-  },
-  statDivider: {
-    width: 1,
-    backgroundColor: Colors.border,
-    marginVertical: Spacing.sm,
-  },
-
-  bottomActions: {
-    marginTop: "auto",
-    paddingBottom: Spacing.sm,
-  },
-  sectionHeading: {
-    fontSize: FontSizes.md,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-
-  menuCard: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    ...Shadows.card,
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: Spacing.md,
-  },
-  menuIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.badgeNeutral,
+  cameraBadge: {
+    position: "absolute",
+    right: -4,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: Colors.primary,
+    borderWidth: 2,
+    borderColor: Colors.cardBg,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
   },
-  menuText: {
-    fontSize: FontSizes.md,
-    fontFamily: Fonts.bodyMedium,
-    color: Colors.textPrimary,
+  profileInfo: {
     flex: 1,
+    gap: 4,
   },
-  menuDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginHorizontal: Spacing.md,
+  userName: {
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: 0.4,
+    color: Colors.textPrimary,
   },
-
+  userEmail: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  stats: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  statCard: {
+    flex: 1,
+    borderRadius: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 6,
+  },
+  statLabel: {
+    fontSize: 10,
+    letterSpacing: 2,
+  },
+  statStore: {
+    fontFamily: Fonts.bodyExtraBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  statNumber: {
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+    color: Colors.textPrimary,
+  },
+  statHint: {
+    fontFamily: Fonts.body,
+    fontSize: 12,
+    color: Colors.textSecondary,
+  },
+  section: {
+    gap: 8,
+  },
+  list: {
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+  listRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    minHeight: 52,
+    paddingHorizontal: 16,
+  },
+  listRowText: {
+    flex: 1,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  bottomActions: {
+    marginTop: "auto",
+    paddingTop: Spacing.sm,
+  },
   footer: {
     alignItems: "center",
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.sm,
+    paddingTop: Spacing.sm,
     gap: Spacing.xs,
-  },
-  wordmark: {
-    width: 160,
-    height: 39,
   },
   versionText: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textLight,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
 
-  // Estilos do Modal Moderno
   modalOverlay: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
   },
   modalBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Colors.overlay,
   },
   modalContent: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: Spacing.xl,
-    marginHorizontal: Spacing.lg,
-    width: "85%",
+    backgroundColor: Colors.cardBg,
+    borderRadius: BorderRadius.xxl,
+    padding: Spacing.lg,
+    width: "88%",
     maxWidth: 400,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
   },
   modalIconContainer: {
     alignItems: "center",
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   modalIconCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: "#FDECEC",
     alignItems: "center",
     justifyContent: "center",
   },
   modalTitle: {
-    fontSize: 24,
-    fontFamily: Fonts.heading,
-    color: "#00020E",
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
     textAlign: "center",
     marginBottom: Spacing.sm,
   },
   modalDescription: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.md,
-    color: "#64748B",
+    fontSize: 16,
+    color: Colors.textSecondary,
     textAlign: "center",
     lineHeight: 22,
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
   modalButtons: {
     flexDirection: "row",
-    gap: Spacing.md,
+    gap: 12,
   },
   modalButton: {
     flex: 1,

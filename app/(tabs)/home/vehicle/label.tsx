@@ -12,13 +12,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Controller, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Spacing,
-} from "@/src/constants/Styles";
+import { BorderRadius, Colors, Fonts, Spacing } from "@/src/constants/Styles";
 import { MAINTENANCE_TYPE_OPTIONS } from "@/src/constants/maintenanceTypes";
 import { authStorage } from "@/src/api/authStorage";
 import { getApiErrorMessage } from "@/src/api/errors";
@@ -32,7 +26,10 @@ import {
   useViscosities,
 } from "@/src/api/hooks/useCatalogs";
 import { useCreateLabel } from "@/src/api/hooks/useLabels";
-import { formatDate, formatKm } from "@/src/utils/format";
+import { formatDate, formatKm, formatVehicleName } from "@/src/utils/format";
+import { MOCK_LABEL_FORM, MOCK_MODE } from "@/src/mock/config";
+import { Card, SectionLabel } from "@/components/ui/Brand";
+import { Plate } from "@/components/ui/Plate";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/SelectField";
@@ -110,16 +107,37 @@ export default function LabelScreen() {
     FormValues
   >({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      mileage: 0,
-      brand: "",
-      composition: "",
-      viscosity: "",
-      packageType: "",
-      selectedTypes: [],
-    },
+    // Modo mock: o formulário já vem preenchido para salvar direto.
+    defaultValues: MOCK_MODE
+      ? {
+          mileage: 0,
+          brand: MOCK_LABEL_FORM.brand,
+          composition: MOCK_LABEL_FORM.composition,
+          viscosity: MOCK_LABEL_FORM.viscosity,
+          packageType: MOCK_LABEL_FORM.packageType,
+          selectedTypes: MOCK_LABEL_FORM.selectedTypes,
+        }
+      : {
+          mileage: 0,
+          brand: "",
+          composition: "",
+          viscosity: "",
+          packageType: "",
+          selectedTypes: [],
+        },
   });
   const { errors } = formState;
+
+  // Modo mock: KM atual = último KM do veículo + uma troca.
+  useEffect(() => {
+    if (!MOCK_MODE || !vehicle) return;
+    if (Number(watch("mileage")) > 0) return;
+    setValue(
+      "mileage",
+      (vehicle.currentMileage ?? 0) + MOCK_LABEL_FORM.mileageIncrement,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehicle]);
 
   const selectedBrand = watch("brand");
   const selectedComposition = watch("composition");
@@ -214,10 +232,6 @@ export default function LabelScreen() {
     );
   }
 
-  const modelText = vehicle
-    ? `${vehicle.model} ${vehicle.year}`.trim()
-    : "Modelo não informado";
-
   return (
     <View style={styles.container}>
       <ScrollView
@@ -225,41 +239,46 @@ export default function LabelScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.plateBadge}>
-          <Text style={styles.plateBadgeText}>{licensePlate}</Text>
-        </View>
-        <Text style={styles.modelText}>{modelText}</Text>
+        <Card style={styles.vehicleCard}>
+          <Plate plate={licensePlate} small />
+          <Text style={styles.vehicleName}>
+            {formatVehicleName(vehicle) || "Modelo não informado"}
+          </Text>
+        </Card>
 
-        <Text style={styles.fieldLabel}>KM atual</Text>
-        <Controller
-          control={control}
-          name="mileage"
-          render={({ field }) => (
-            <View
-              style={[styles.mileageField, !!errors.mileage && styles.fieldError]}
-            >
-              <TextInput
-                style={styles.mileageInput}
-                placeholder="0"
-                placeholderTextColor={Colors.textLight}
-                keyboardType="number-pad"
-                autoComplete="off"
-                importantForAutofill="no"
-                value={formatMileageInput(Number(field.value) || 0)}
-                onChangeText={(text) =>
-                  field.onChange(Number(text.replace(/\D/g, "")) || 0)
-                }
-                maxLength={9}
-              />
-              <Text style={styles.mileageSuffix}>km</Text>
-            </View>
+        <View style={styles.field}>
+          <Text style={styles.fieldLabel}>KM atual</Text>
+          <Controller
+            control={control}
+            name="mileage"
+            render={({ field }) => (
+              <View
+                style={[styles.mileageField, !!errors.mileage && styles.fieldError]}
+              >
+                <TextInput
+                  style={styles.mileageInput}
+                  placeholder="0"
+                  placeholderTextColor={Colors.textLight}
+                  keyboardType="number-pad"
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  accessibilityLabel="KM atual"
+                  value={formatMileageInput(Number(field.value) || 0)}
+                  onChangeText={(text) =>
+                    field.onChange(Number(text.replace(/\D/g, "")) || 0)
+                  }
+                  maxLength={9}
+                />
+                <Text style={styles.mileageSuffix}>km</Text>
+              </View>
+            )}
+          />
+          {!!errors.mileage && (
+            <Text style={styles.errorText}>{errors.mileage.message}</Text>
           )}
-        />
-        {!!errors.mileage && (
-          <Text style={styles.errorText}>{errors.mileage.message}</Text>
-        )}
+        </View>
 
-        <Text style={styles.sectionTitle}>Óleo</Text>
+        <SectionLabel style={styles.sectionLabel}>ÓLEO</SectionLabel>
         <View style={styles.selectGrid}>
           <SelectField
             label="Marca"
@@ -316,23 +335,15 @@ export default function LabelScreen() {
           />
         </View>
 
-        <View style={styles.metaRow}>
-          <View style={styles.metaBox}>
-            <Text style={styles.fieldLabel}>Loja</Text>
-            <Text style={styles.metaValue}>{employee?.companyName ?? "—"}</Text>
-          </View>
-          <View style={styles.metaBox}>
-            <Text style={styles.fieldLabel}>Funcionário</Text>
-            <Text style={styles.metaValue}>{employee?.name ?? "—"}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.sectionTitle}>Itens trocados</Text>
-        <View style={styles.itemsList}>
-          {MAINTENANCE_TYPE_OPTIONS.map((option) => {
+        <SectionLabel style={styles.sectionLabel}>ITENS TROCADOS</SectionLabel>
+        <Card style={styles.itemsList}>
+          {MAINTENANCE_TYPE_OPTIONS.map((option, index) => {
             const isOn = selectedTypes.includes(option.value);
             return (
-              <View key={option.value} style={styles.itemRow}>
+              <View
+                key={option.value}
+                style={[styles.itemRow, index > 0 && styles.itemRowBorder]}
+              >
                 <Text style={styles.itemLabel}>{option.label}</Text>
                 <Switch
                   value={isOn}
@@ -340,20 +351,20 @@ export default function LabelScreen() {
                   trackColor={{ false: Colors.border, true: Colors.primary }}
                   thumbColor={Colors.cardBg}
                   ios_backgroundColor={Colors.border}
+                  accessibilityLabel={option.label}
                 />
               </View>
             );
           })}
-        </View>
-
+        </Card>
         {!!errors.selectedTypes && (
           <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
         )}
 
         {selectedTypes.length > 0 && (
           <>
-            <Text style={styles.sectionTitle}>Próxima troca</Text>
-            <View style={styles.nextChangeCard}>
+            <SectionLabel style={styles.sectionLabel}>PRÓXIMA TROCA</SectionLabel>
+            <Card style={styles.nextChangeCard}>
               {debouncedMileage <= 0 ? (
                 <Text style={styles.nextChangeHint}>
                   Informe o KM atual para calcular a próxima troca.
@@ -380,11 +391,23 @@ export default function LabelScreen() {
                 })
               )}
               <Text style={styles.nextChangeHint}>
-                O que vencer primeiro (data ou KM).
+                O que chegar antes (data ou KM).
               </Text>
-            </View>
+            </Card>
           </>
         )}
+
+        <Card style={styles.factsCard}>
+          <View style={styles.fact}>
+            <SectionLabel style={styles.factLabel}>LOJA</SectionLabel>
+            <Text style={styles.factValue}>{employee?.companyName ?? "—"}</Text>
+          </View>
+          <View style={styles.factDivider} />
+          <View style={styles.fact}>
+            <SectionLabel style={styles.factLabel}>FUNCIONÁRIO</SectionLabel>
+            <Text style={styles.factValue}>{employee?.name ?? "—"}</Text>
+          </View>
+        </Card>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -403,13 +426,88 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  nextChangeCard: {
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xl,
+    gap: 12,
+  },
+  vehicleCard: {
+    padding: 16,
+    alignItems: "center",
+    gap: 10,
+  },
+  vehicleName: {
+    fontFamily: Fonts.bodyExtraBold,
+    fontSize: 17,
+    color: Colors.textPrimary,
+  },
+  field: {
+    gap: 6,
+  },
+  fieldLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  mileageField: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
     borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
+    paddingHorizontal: 16,
+    height: 54,
+  },
+  fieldError: {
+    borderColor: Colors.error,
+  },
+  mileageInput: {
+    flex: 1,
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    letterSpacing: 0.5,
+    color: Colors.textPrimary,
+    paddingVertical: 0,
+  },
+  mileageSuffix: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textSecondary,
+  },
+  sectionLabel: {
+    marginTop: Spacing.sm,
+  },
+  selectGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  itemsList: {
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+  itemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 52,
+    paddingHorizontal: 16,
+  },
+  itemRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  itemLabel: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  nextChangeCard: {
+    borderRadius: 20,
+    padding: 16,
+    gap: 10,
   },
   nextChangeRow: {
     flexDirection: "row",
@@ -418,139 +516,56 @@ const styles = StyleSheet.create({
   },
   nextChangeLabel: {
     flex: 1,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.sm,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 14,
     color: Colors.textPrimary,
   },
   nextChangeValue: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.sm,
-    color: Colors.badgeDark,
+    fontFamily: Fonts.heading,
+    fontSize: 14,
+    color: Colors.textPrimary,
   },
   nextChangeHint: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
-  scrollContent: {
-    padding: Spacing.lg,
-    paddingBottom: Spacing.xl,
+  factsCard: {
+    flexDirection: "row",
+    borderRadius: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginTop: Spacing.sm,
   },
-  plateBadge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.sm,
+  fact: {
+    flex: 1,
+    gap: 4,
   },
-  plateBadgeText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
+  factDivider: {
+    width: 1,
+    backgroundColor: Colors.border,
+    marginHorizontal: 14,
+  },
+  factLabel: {
+    fontSize: 10,
     letterSpacing: 2,
-    color: Colors.badgeDark,
   },
-  modelText: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.lg,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.lg,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
-  fieldLabel: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  mileageField: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    minHeight: 52,
-  },
-  fieldError: {
-    borderColor: Colors.error,
-  },
-  mileageInput: {
-    flex: 1,
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.xl,
-    color: Colors.badgeDark,
-    paddingVertical: Spacing.sm,
-  },
-  mileageSuffix: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.md,
-    color: Colors.textSecondary,
-  },
-  selectGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.sm,
-  },
-  metaRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginTop: Spacing.lg,
-  },
-  metaBox: {
-    flex: 1,
-  },
-  metaValue: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.sm,
-    color: Colors.textPrimary,
-    backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.sm,
-  },
-  itemsList: {
-    gap: Spacing.sm,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.cardBg,
-  },
-  itemLabel: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.md,
+  factValue: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.textPrimary,
   },
   errorText: {
-    fontFamily: Fonts.body,
+    fontFamily: Fonts.bodySemibold,
     color: Colors.error,
-    fontSize: FontSizes.sm,
-    marginTop: Spacing.xs,
+    fontSize: 13,
   },
   footer: {
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: 20,
     paddingTop: Spacing.sm,
+    paddingBottom: Spacing.sm,
     backgroundColor: Colors.background,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingBottom: Spacing.md,
   },
 });

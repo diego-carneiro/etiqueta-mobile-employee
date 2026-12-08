@@ -5,7 +5,7 @@ export default function HistoryStackLayout() {
   return (
     <Stack screenOptions={stackScreenOptions}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="label-detail" options={{ title: "Etiqueta" }} />
+      <Stack.Screen name="label-detail" options={{ title: "ETIQUETA" }} />
     </Stack>
   );
 }

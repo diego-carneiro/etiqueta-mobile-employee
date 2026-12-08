@@ -21,3 +21,17 @@ export const getOilSpecs = (
         (value): value is string => !!value,
       )
     : [];
+
+/** "Fiat Argo 2022": marca + modelo + ano, sem repetir a marca. */
+export const formatVehicleName = (
+  vehicle: { brand?: string | null; model?: string | null; year?: number | null } | null | undefined,
+): string => {
+  if (!vehicle) return "";
+  const brand = vehicle.brand?.trim() ?? "";
+  const model = vehicle.model?.trim() ?? "";
+  const withBrand =
+    brand && !model.toLowerCase().startsWith(brand.toLowerCase())
+      ? `${brand} ${model}`
+      : model;
+  return [withBrand, vehicle.year].filter(Boolean).join(" ").trim();
+};

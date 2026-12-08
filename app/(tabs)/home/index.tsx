@@ -1,27 +1,26 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
-  Image,
-  Platform,
-  SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import { authStorage } from "@/src/api/authStorage";
-import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { queryKeys } from "@/src/api/queryKeys";
 import { getCustomerById } from "@/src/api/services/customerService";
-import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Shadows,
-  Spacing,
-} from "@/src/constants/Styles";
+import { getVehicleByLicensePlate } from "@/src/api/services/vehiclesService";
+import { BorderRadius, Colors, Fonts, Spacing } from "@/src/constants/Styles";
+import { MOCK_MODE, MOCK_PLATES } from "@/src/mock/config";
 import { Button } from "@/components/ui/Button";
+import { Card, SectionLabel } from "@/components/ui/Brand";
+import { Plate, plateInputTextStyle } from "@/components/ui/Plate";
+import { Logo } from "@/components/brand/Logo";
 
 const normalizePlate = (value: string) =>
   value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 7);
@@ -37,37 +36,21 @@ const isPlateValid = (value: string) => {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [username, setUsername] = useState("Usuário");
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const [username, setUsername] = useState("");
   const [licensePlateInput, setLicensePlateInput] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
-    const loadUsername = async () => {
-      const storedUsername = await authStorage.getUsername();
-
-      if (storedUsername) {
-        setUsername(storedUsername);
-      }
-    };
-
-    loadUsername();
+    authStorage.getUsername().then((stored) => setUsername(stored ?? ""));
   }, []);
 
-  const normalizedPlate = useMemo(
-    () => normalizePlate(licensePlateInput),
-    [licensePlateInput],
-  );
+  const firstName = username.trim().split(/\s+/)[0] || "Usuário";
 
-  const { refetch: searchVehicle, isFetching } = useVehicleByLicensePlate(
-    normalizedPlate,
-    { enabled: false },
-  );
-
-  const handlePlateChange = (value: string) => {
-    setLicensePlateInput(normalizePlate(value));
-  };
-
-  const handleSearchPlate = async () => {
-    if (!isPlateValid(licensePlateInput)) {
+  const handleSearchPlate = async (plateOverride?: string) => {
+    const plate = normalizePlate(plateOverride ?? licensePlateInput);
+    if (!isPlateValid(plate)) {
       Alert.alert(
         "Placa inválida",
         "Informe uma placa válida nos formatos ABC1234 ou ABC1D23.",
@@ -75,109 +58,133 @@ export default function HomeScreen() {
       return;
     }
 
-    const { data, error } = await searchVehicle();
-
-    if (error) {
-      Alert.alert(
-        "Não encontrado",
-        "Não foi possível localizar veículo para a placa informada.",
-      );
-      return;
-    }
-
-    if (!data) {
-      Alert.alert("Sem dados", "Nenhum veículo retornado para esta placa.");
-      return;
-    }
-
-    if (!data.customerId) {
-      Alert.alert(
-        "Cliente não identificado",
-        "O veículo retornado não possui customerId para consulta.",
-      );
-      return;
-    }
-
-    let customerName = "Cliente";
+    setIsSearching(true);
     try {
-      const customer = await getCustomerById(data.customerId);
-      customerName = customer.name;
-    } catch {
-      Alert.alert(
-        "Erro ao carregar cliente",
-        "Veículo encontrado, mas não foi possível buscar os dados do cliente.",
-      );
-      return;
-    }
+      let data;
+      try {
+        data = await queryClient.fetchQuery({
+          queryKey: queryKeys.vehicles.byPlate(plate),
+          queryFn: () => getVehicleByLicensePlate(plate),
+        });
+      } catch {
+        Alert.alert(
+          "Não encontrado",
+          "Não foi possível localizar veículo para a placa informada.",
+        );
+        return;
+      }
 
-    router.push({
-      pathname: "/home/customer-info",
-      params: {
-        customerId: data.customerId,
-        customerName,
-        vehicleId: data.id,
-        licensePlate: data.licensePlate,
-        vehicleModel: data.model,
-      },
-    });
+      if (!data) {
+        Alert.alert("Sem dados", "Nenhum veículo retornado para esta placa.");
+        return;
+      }
+
+      if (!data.customerId) {
+        Alert.alert(
+          "Cliente não identificado",
+          "O veículo retornado não possui customerId para consulta.",
+        );
+        return;
+      }
+
+      let customerName = "Cliente";
+      try {
+        const customer = await getCustomerById(data.customerId);
+        customerName = customer.name;
+      } catch {
+        Alert.alert(
+          "Erro ao carregar cliente",
+          "Veículo encontrado, mas não foi possível buscar os dados do cliente.",
+        );
+        return;
+      }
+
+      router.push({
+        pathname: "/home/customer-info",
+        params: {
+          customerId: data.customerId,
+          customerName,
+          vehicleId: data.id,
+          licensePlate: data.licensePlate,
+          vehicleModel: data.model,
+        },
+      });
+    } finally {
+      setIsSearching(false);
+    }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Image
-          source={require("@/assets/images/ed-isotipo-azul.png")}
-          style={styles.isotipo}
-          resizeMode="contain"
-          accessibilityLabel="Etiqueta Digital"
-        />
-        <Text style={styles.headerSubtitle}>Bem-vindo de volta,</Text>
-        <Text style={styles.headerTitle}>{username}</Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.md }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <Logo width={150} />
+
+      <View>
+        <Text style={styles.hello}>Olá,</Text>
+        <Text style={styles.name}>{firstName}</Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Buscar veículo</Text>
-          <Text style={styles.cardSubtitle}>
-            Digite a placa para ver o painel do veículo
-          </Text>
-          <View style={styles.plateWrapper}>
-            <View style={styles.plateTopBar}>
-              <Text style={styles.plateCountry}>BRASIL</Text>
-              <View style={styles.flag}>
-                <View style={styles.flagDiamond} />
-              </View>
-            </View>
+      <Card style={styles.card}>
+        <SectionLabel>BUSCAR VEÍCULO</SectionLabel>
+        <Text style={styles.cardText}>
+          Digite a placa para abrir o painel do veículo.
+        </Text>
 
-            <View style={styles.plateBody}>
-              <TextInput
-                value={licensePlateInput}
-                onChangeText={handlePlateChange}
-                placeholder="ABC1D23"
-                placeholderTextColor="#6B7280"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                autoComplete="off"
-                importantForAutofill="no"
-                keyboardType="default"
-                maxLength={7}
-                style={styles.plateInput}
-                editable={!isFetching}
-              />
-            </View>
-          </View>
-
-          <Button
-            title="Buscar placa"
-            onPress={handleSearchPlate}
-            loading={isFetching}
-            disabled={!isPlateValid(licensePlateInput)}
-            style={styles.searchButton}
+        <Plate>
+          <TextInput
+            value={licensePlateInput}
+            onChangeText={(value) => setLicensePlateInput(normalizePlate(value))}
+            placeholder="ABC1D23"
+            placeholderTextColor={Colors.inputBorder}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoComplete="off"
+            importantForAutofill="no"
+            keyboardType="default"
+            maxLength={7}
+            style={styles.plateInput}
+            editable={!isSearching}
+            accessibilityLabel="Placa do veículo"
+            onSubmitEditing={() => handleSearchPlate()}
+            returnKeyType="search"
           />
+        </Plate>
 
+        <Button
+          title="Buscar placa"
+          onPress={() => handleSearchPlate()}
+          loading={isSearching}
+          disabled={!isPlateValid(licensePlateInput)}
+        />
+      </Card>
+
+      {MOCK_MODE && (
+        <View style={styles.mockBox}>
+          <SectionLabel>PLACAS DE TESTE</SectionLabel>
+          <View style={styles.mockList}>
+            {MOCK_PLATES.map(({ plate, hint }) => (
+              <TouchableOpacity
+                key={plate}
+                style={styles.mockPlate}
+                activeOpacity={0.7}
+                disabled={isSearching}
+                onPress={() => {
+                  setLicensePlateInput(plate);
+                  handleSearchPlate(plate);
+                }}
+              >
+                <Text style={styles.mockPlateText}>{plate}</Text>
+                <Text style={styles.mockPlateHint}>{hint}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      )}
+    </ScrollView>
   );
 }
 
@@ -185,112 +192,66 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
-  },
-  header: {
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.lg,
-  },
-  isotipo: {
-    height: 48,
-    width: 77,
-    marginBottom: Spacing.lg,
-  },
-  headerSubtitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSizes.sm,
-    fontFamily: Fonts.bodyMedium,
-    marginBottom: 2,
-  },
-  headerTitle: {
-    color: Colors.badgeDark,
-    fontSize: FontSizes.xxxl,
-    fontFamily: Fonts.heading,
   },
   content: {
-    flex: 1,
-    paddingTop: Spacing.lg,
+    paddingHorizontal: 20,
+    paddingBottom: Spacing.xl,
+    gap: 16,
+  },
+  hello: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  name: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.4,
+    color: Colors.textPrimary,
   },
   card: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    alignItems: "center",
-    ...Shadows.card,
+    padding: 18,
+    gap: 14,
   },
-  cardTitle: {
-    alignSelf: "flex-start",
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
-    color: Colors.badgeDark,
-  },
-  cardSubtitle: {
-    alignSelf: "flex-start",
+  cardText: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.sm,
+    fontSize: 15,
     color: Colors.textSecondary,
-    marginTop: 2,
-    marginBottom: Spacing.lg,
-  },
-  plateWrapper: {
-    width: "100%",
-    maxWidth: 340,
-    borderRadius: BorderRadius.md,
-    overflow: "hidden",
-    borderWidth: 2,
-    borderColor: "#0F172A",
-    backgroundColor: Colors.cardBg,
-  },
-  plateTopBar: {
-    backgroundColor: "#1E3A8A",
-    height: 22,
-    paddingHorizontal: Spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  plateCountry: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontFamily: Fonts.bodyBold,
-    letterSpacing: 0.8,
-  },
-  flag: {
-    position: "absolute",
-    right: Spacing.sm,
-    width: 12,
-    height: 9,
-    backgroundColor: "#009C3B",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 1,
-  },
-  flagDiamond: {
-    width: 6,
-    height: 6,
-    backgroundColor: "#FFDF00",
-    transform: [{ rotate: "45deg" }],
-  },
-  plateBody: {
-    minHeight: 64,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.cardBg,
+    marginTop: -6,
   },
   plateInput: {
+    ...plateInputTextStyle,
     width: "100%",
-    textAlign: "center",
-    fontSize: 32,
-    letterSpacing: Platform.OS === "ios" ? 6 : 5,
-    color: Colors.badgeDark,
-    fontFamily: Fonts.heading,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 0,
   },
-  searchButton: {
-    marginTop: Spacing.lg,
-    alignSelf: "stretch",
+  mockBox: {
+    gap: 8,
+  },
+  mockList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  mockPlate: {
+    flexBasis: "31%",
+    flexGrow: 1,
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.md,
+    paddingVertical: 10,
+    alignItems: "center",
+    gap: 2,
+  },
+  mockPlateText: {
+    fontFamily: Fonts.display,
+    fontSize: 15,
+    letterSpacing: 1.5,
+    color: Colors.textPrimary,
+  },
+  mockPlateHint: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 12,
+    color: Colors.textSecondary,
   },
 });

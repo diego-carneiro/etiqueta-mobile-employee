@@ -1,25 +1,19 @@
 import React, { useMemo } from "react";
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { CalendarClock, CheckCircle2 } from "lucide-react-native";
-import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Shadows,
-  Spacing,
-} from "@/src/constants/Styles";
+import { Colors, Fonts, Spacing } from "@/src/constants/Styles";
 import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useLabelsByVehicleId } from "@/src/api/hooks/useLabels";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
-import { formatDate, formatKm, getOilSpecs } from "@/src/utils/format";
+import {
+  formatDate,
+  formatKm,
+  formatVehicleName,
+  getOilSpecs,
+} from "@/src/utils/format";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { Card, CheckIcon, SectionLabel, SpecChips } from "@/components/ui/Brand";
+import { Plate } from "@/components/ui/Plate";
 
 /** Detalhe de uma etiqueta já registrada — somente leitura. */
 export default function LabelDetailScreen() {
@@ -55,9 +49,7 @@ export default function LabelDetailScreen() {
     .filter((entry): entry is { item: typeof entry.item; name: string } => !!entry.name);
 
   if (isLoading) {
-    return (
-      <LoadingState message="Carregando etiqueta..." />
-    );
+    return <LoadingState message="Carregando etiqueta..." />;
   }
 
   if (isError || !label) {
@@ -73,82 +65,60 @@ export default function LabelDetailScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.plateBadge}>
-        <Text style={styles.plateBadgeText}>
-          {label.vehicleLicensePlate ?? licensePlate}
-        </Text>
-      </View>
-      {vehicle && (
-        <Text style={styles.modelText}>
-          {`${vehicle.model} ${vehicle.year}`.trim()}
-        </Text>
-      )}
+      <Card style={styles.vehicleCard}>
+        <Plate plate={label.vehicleLicensePlate ?? licensePlate} />
+        {!!vehicle && <Text style={styles.vehicleName}>{formatVehicleName(vehicle)}</Text>}
+        <SpecChips values={oilSpecs} />
+      </Card>
 
-      <View style={styles.card}>
-        <View style={styles.row}>
-          <Field label="Data" value={formatDate(label.createdAt)} />
-          <Field label="KM" value={formatKm(label.mileage)} />
-        </View>
+      <Card style={styles.factsCard}>
+        <Fact label="DATA" value={formatDate(label.createdAt)} />
+        <View style={styles.factDivider} />
+        <Fact label="KM" value={formatKm(label.mileage)} />
+      </Card>
 
-        <View style={styles.divider} />
-
-        <Text style={styles.fieldLabel}>Óleo</Text>
-        {oilSpecs.length > 0 ? (
-          <View style={styles.specRow}>
-            {oilSpecs.map((value) => (
-              <View key={value} style={styles.specPill}>
-                <Text style={styles.specPillText}>{value}</Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <Text style={styles.fieldValue}>—</Text>
-        )}
-
-        <View style={styles.divider} />
-
-        <Text style={styles.fieldLabel}>Itens trocados</Text>
+      <View style={styles.section}>
+        <SectionLabel>ITENS DE MANUTENÇÃO</SectionLabel>
         {appliedItems.length > 0 ? (
-          <View style={styles.itemsList}>
-            {appliedItems.map(({ item, name }) => (
-              <View key={item.id ?? name} style={styles.itemRow}>
-                <CheckCircle2 size={18} color={Colors.primary} />
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemText}>{name}</Text>
-                  <View style={styles.nextChangeRow}>
-                    <CalendarClock size={14} color={Colors.textSecondary} />
-                    <Text style={styles.nextChangeText}>
-                      Próxima troca: {formatDate(item.nextChangeDate)} ou{" "}
-                      {formatKm(item.nextChangeInKm)}
-                    </Text>
-                  </View>
+          <Card style={styles.list}>
+            {appliedItems.map(({ item, name }, index) => (
+              <View
+                key={item.id ?? name}
+                style={[styles.listItem, index > 0 && styles.listItemBorder]}
+              >
+                <CheckIcon size={16} color={Colors.primary} strokeWidth={3} />
+                <View style={styles.listItemInfo}>
+                  <Text style={styles.listItemName}>{name}</Text>
+                  <Text style={styles.listItemNext}>
+                    Próxima troca: {formatDate(item.nextChangeDate)} ou{" "}
+                    {formatKm(item.nextChangeInKm)}
+                  </Text>
                 </View>
               </View>
             ))}
-          </View>
+          </Card>
         ) : (
-          <Text style={styles.fieldValue}>—</Text>
+          <Text style={styles.emptyText}>Nenhum item registrado.</Text>
         )}
-
-        <View style={styles.divider} />
-
-        <View style={styles.row}>
-          <Field label="Loja" value={label.companyName ?? "—"} />
-          <Field label="Funcionário" value={label.employeeName ?? "—"} />
-        </View>
       </View>
+
+      <Card style={styles.factsCard}>
+        <Fact label="LOJA" value={label.companyName ?? "—"} />
+        <View style={styles.factDivider} />
+        <Fact label="FUNCIONÁRIO" value={label.employeeName ?? "—"} />
+      </Card>
     </ScrollView>
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <Text style={styles.fieldValue}>{value}</Text>
+    <View style={styles.fact}>
+      <SectionLabel style={styles.factLabel}>{label}</SectionLabel>
+      <Text style={styles.factValue}>{value}</Text>
     </View>
   );
 }
@@ -160,11 +130,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: Spacing.lg,
-    gap: Spacing.md,
   },
   emptyText: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.sm,
+    fontSize: 15,
     color: Colors.textSecondary,
     textAlign: "center",
   },
@@ -172,101 +141,77 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  scrollContent: {
-    padding: Spacing.lg,
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.xl,
+    gap: 14,
   },
-  plateBadge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.sm,
+  vehicleCard: {
+    padding: 18,
+    alignItems: "center",
+    gap: 12,
   },
-  plateBadgeText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
-    letterSpacing: 2,
-    color: Colors.badgeDark,
-  },
-  modelText: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.lg,
+  vehicleName: {
+    fontFamily: Fonts.bodyExtraBold,
+    fontSize: 17,
     color: Colors.textPrimary,
-    marginBottom: Spacing.lg,
   },
-  card: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
-  },
-  row: {
+  factsCard: {
     flexDirection: "row",
-    gap: Spacing.md,
+    borderRadius: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
-  field: {
+  fact: {
     flex: 1,
+    gap: 4,
   },
-  fieldLabel: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  fieldValue: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
-  },
-  divider: {
-    height: 1,
+  factDivider: {
+    width: 1,
     backgroundColor: Colors.border,
-    marginVertical: Spacing.md,
+    marginHorizontal: 14,
   },
-  specRow: {
+  factLabel: {
+    fontSize: 10,
+    letterSpacing: 2,
+  },
+  factValue: {
+    fontFamily: Fonts.display,
+    fontSize: 17,
+    color: Colors.textPrimary,
+  },
+  section: {
+    gap: 8,
+  },
+  list: {
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+  listItem: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.sm,
+    alignItems: "center",
+    gap: 12,
+    minHeight: 46,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
   },
-  specPill: {
-    backgroundColor: Colors.badgeNeutral,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs + 2,
+  listItemBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
-  specPillText: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.sm,
-    color: Colors.primary,
-  },
-  itemsList: {
-    gap: Spacing.sm,
-  },
-  itemRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: Spacing.sm,
-  },
-  itemInfo: {
+  listItemInfo: {
     flex: 1,
     gap: 2,
   },
-  nextChangeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  nextChangeText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-  },
-  itemText: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.md,
+  listItemName: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 15,
     color: Colors.textPrimary,
+  },
+  listItemNext: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
   },
 });
