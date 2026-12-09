@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { SafeScreen } from "@/components/ui/SafeScreen";
 import {
   Alert,
   Pressable,
@@ -10,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -28,7 +28,6 @@ import {
   useBrands,
   useCompositions,
   useNextChangePolicies,
-  usePackageTypes,
   useViscosities,
 } from "@/src/api/hooks/useCatalogs";
 import { useCreateLabel } from "@/src/api/hooks/useLabels";
@@ -39,6 +38,7 @@ import {
   formatVehicleName,
   itemsSentence,
   oilSentence,
+  PACKAGE_OPTIONS,
 } from "@/src/utils/format";
 import { sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { MOCK_LABEL_FORM, MOCK_MODE } from "@/src/mock/config";
@@ -106,7 +106,6 @@ const kmInput = (value: number) => (value ? formatKm(value).replace(" km", "") :
 /** P04 Nova troca (também para placa sem cadastro, vinda do P06). */
 export default function NewLabelScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
@@ -176,7 +175,6 @@ export default function NewLabelScreen() {
   const { data: brands, isLoading: isLoadingBrands } = useBrands();
   const { data: compositions } = useCompositions(brand || undefined);
   const { data: viscosities } = useViscosities(composition || undefined);
-  const { data: packageTypes } = usePackageTypes();
 
   const viscosityOptions = useMemo(
     () => [...(viscosities ?? []).map((v) => v.name), OTHER_VISCOSITY],
@@ -311,214 +309,216 @@ export default function NewLabelScreen() {
     : "Placa sem cadastro";
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <BackButton onPress={() => router.back()} />
-        <View style={styles.headerText}>
-          <Text style={styles.h1}>Nova troca</Text>
-          <Text style={styles.headerSub} numberOfLines={2}>
-            {subtitle}
-          </Text>
-        </View>
-        <Plate plate={licensePlate} small />
-      </View>
-
-      <Block title="KM DO CARRO">
-        <Text style={styles.fieldLabel} nativeID="km-label">
-          Km atual no painel
-        </Text>
-        <View
-          style={[
-            styles.kmField,
-            isKmFocused && styles.kmFieldFocused,
-            !!errors.mileage && styles.fieldError,
-          ]}
-        >
-          <TextInput
-            style={styles.kmInput}
-            value={kmInput(mileage)}
-            onChangeText={(text) => setValue("mileage", digitsToNumber(text), validate)}
-            onFocus={() => setIsKmFocused(true)}
-            onBlur={() => setIsKmFocused(false)}
-            placeholder="0"
-            placeholderTextColor={Colors.inputBorder}
-            keyboardType="number-pad"
-            autoComplete="off"
-            importantForAutofill="no"
-            accessibilityLabelledBy="km-label"
-            maxLength={9}
-          />
-          <Text style={styles.kmSuffix}>km</Text>
-        </View>
-        {!!errors.mileage && <Text style={styles.errorText}>{errors.mileage.message}</Text>}
-        <Text style={styles.hint}>
-          {lastLabel
-            ? `Última troca: ${formatKm(lastLabel.mileage)} em ${formatDate(lastLabel.createdAt)}.`
-            : "Primeira troca registrada nesta placa."}
-        </Text>
-      </Block>
-
-      <Block title="ÓLEO USADO">
-        <View style={styles.selectRow}>
-          <SelectField
-            label="Marca"
-            value={brand}
-            options={(brands ?? []).map((b) => b.name)}
-            loading={isLoadingBrands}
-            error={errors.brand?.message}
-            onSelect={(value) => setValue("brand", value, validate)}
-          />
-        </View>
-
-        <Text style={styles.fieldLabel}>Tipo</Text>
-        <ChoiceGroup
-          options={(compositions ?? []).map((c) => c.name)}
-          value={composition}
-          onChange={(value) => setValue("composition", value, validate)}
-        />
-        {!!errors.composition && <Text style={styles.errorText}>{errors.composition.message}</Text>}
-
-        <Text style={styles.fieldLabel}>Viscosidade</Text>
-        {composition ? (
-          <ChoiceGroup
-            options={viscosityOptions}
-            value={viscosity}
-            onChange={(value) => setValue("viscosity", value, validate)}
-          />
-        ) : (
-          <Text style={styles.hint}>Escolha o tipo para ver as viscosidades.</Text>
-        )}
-        {viscosity === OTHER_VISCOSITY && (
-          <TextInput
-            style={[styles.textInput, !!errors.customViscosity && styles.fieldError]}
-            value={customViscosity}
-            onChangeText={(text) => setValue("customViscosity", text.toUpperCase(), validate)}
-            placeholder="Ex.: 0W-16"
-            placeholderTextColor={Colors.textLight}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={12}
-            accessibilityLabel="Outra viscosidade"
-          />
-        )}
-        {!!(errors.viscosity || errors.customViscosity) && (
-          <Text style={styles.errorText}>
-            {errors.viscosity?.message ?? errors.customViscosity?.message}
-          </Text>
-        )}
-
-        <Text style={styles.fieldLabel}>Embalagem</Text>
-        <ChoiceGroup
-          options={(packageTypes ?? []).map((p) => p.name)}
-          value={packageType}
-          onChange={(value) => setValue("packageType", value, validate)}
-        />
-        {!!errors.packageType && <Text style={styles.errorText}>{errors.packageType.message}</Text>}
-      </Block>
-
-      <Block title="O QUE FOI TROCADO">
-        <View>
-          {MAINTENANCE_TYPE_OPTIONS.map((option, index) => {
-            const checked = selectedTypes.includes(option.value);
-            return (
-              <Pressable
-                key={option.value}
-                style={[styles.itemRow, index > 0 && styles.itemRowBorder]}
-                onPress={() => toggleType(option.value)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                accessibilityLabel={option.label}
-              >
-                <Text style={styles.itemLabel}>{option.label}</Text>
-                <Checkbox checked={checked} />
-              </Pressable>
-            );
-          })}
-        </View>
-        {!!errors.selectedTypes && (
-          <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
-        )}
-      </Block>
-
-      <Block title="PRÓXIMA TROCA" dark>
-        {selectedTypes.length === 0 ? (
-          <Text style={styles.darkHint}>Marque o que foi trocado para calcular a próxima troca.</Text>
-        ) : debouncedMileage <= 0 ? (
-          <Text style={styles.darkHint}>Informe o km atual para calcular a próxima troca.</Text>
-        ) : !policy ? (
-          <Text style={styles.darkHint}>
-            {headlineQuery?.isError ? "Não foi possível calcular o prazo." : "Calculando..."}
-          </Text>
-        ) : (
-          <>
-            <View style={styles.nextGrid}>
-              <View style={styles.nextCell}>
-                <Text style={styles.darkHint}>Com</Text>
-                <Text style={styles.nextValue}>{formatKm(nextKm)}</Text>
-              </View>
-              <View style={styles.nextCell}>
-                <Text style={styles.darkHint}>ou até</Text>
-                <Text style={styles.nextValue}>{nextDate}</Text>
-              </View>
-            </View>
-
-            {isEditingDeadline && (
-              <View style={styles.deadlineEditor}>
-                <Text style={styles.darkLabel} nativeID="next-km-label">
-                  Km da próxima troca
-                </Text>
-                <TextInput
-                  style={styles.darkInput}
-                  value={kmInput(customNextKm)}
-                  onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
-                  placeholder={kmInput(policy.suggestedAbsoluteNextChangeInKm)}
-                  placeholderTextColor={Colors.textLight}
-                  keyboardType="number-pad"
-                  accessibilityLabelledBy="next-km-label"
-                  maxLength={9}
-                />
-              </View>
-            )}
-
-            <Text style={styles.darkHint}>
-              Prazo sugerido: km atual + {formatKm(policy.suggestedNextChangeInKm)} ou{" "}
-              {policy.intervalMonths} meses. Confira o manual do carro.
+    <SafeScreen>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: 12 }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.header}>
+          <BackButton onPress={() => router.back()} />
+          <View style={styles.headerText}>
+            <Text style={styles.h1}>Nova troca</Text>
+            <Text style={styles.headerSub} numberOfLines={2}>
+              {subtitle}
             </Text>
-            <TouchableOpacity
-              style={styles.deadlineLink}
-              onPress={() => {
-                setCustomNextKm(isEditingDeadline ? 0 : policy.suggestedAbsoluteNextChangeInKm);
-                setIsEditingDeadline((open) => !open);
-              }}
-              hitSlop={8}
-            >
-              <Text style={styles.deadlineLinkText}>
-                {isEditingDeadline ? "Usar prazo sugerido" : "Alterar prazo"}
+          </View>
+          <Plate plate={licensePlate} small />
+        </View>
+
+        <Block title="KM DO CARRO">
+          <Text style={styles.fieldLabel} nativeID="km-label">
+            Km atual no painel
+          </Text>
+          <View
+            style={[
+              styles.kmField,
+              isKmFocused && styles.kmFieldFocused,
+              !!errors.mileage && styles.fieldError,
+            ]}
+          >
+            <TextInput
+              style={styles.kmInput}
+              value={kmInput(mileage)}
+              onChangeText={(text) => setValue("mileage", digitsToNumber(text), validate)}
+              onFocus={() => setIsKmFocused(true)}
+              onBlur={() => setIsKmFocused(false)}
+              placeholder="0"
+              placeholderTextColor={Colors.inputBorder}
+              keyboardType="number-pad"
+              autoComplete="off"
+              importantForAutofill="no"
+              accessibilityLabelledBy="km-label"
+              maxLength={9}
+            />
+            <Text style={styles.kmSuffix}>km</Text>
+          </View>
+          {!!errors.mileage && <Text style={styles.errorText}>{errors.mileage.message}</Text>}
+          <Text style={styles.hint}>
+            {lastLabel
+              ? `Última troca: ${formatKm(lastLabel.mileage)} em ${formatDate(lastLabel.createdAt)}.`
+              : "Primeira troca registrada nesta placa."}
+          </Text>
+        </Block>
+
+        <Block title="ÓLEO USADO">
+          <View style={styles.selectRow}>
+            <SelectField
+              label="Marca"
+              value={brand}
+              options={(brands ?? []).map((b) => b.name)}
+              loading={isLoadingBrands}
+              error={errors.brand?.message}
+              onSelect={(value) => setValue("brand", value, validate)}
+            />
+          </View>
+
+          <Text style={styles.fieldLabel}>Tipo</Text>
+          <ChoiceGroup
+            options={(compositions ?? []).map((c) => c.name)}
+            value={composition}
+            onChange={(value) => setValue("composition", value, validate)}
+          />
+          {!!errors.composition && <Text style={styles.errorText}>{errors.composition.message}</Text>}
+
+          <Text style={styles.fieldLabel}>Viscosidade</Text>
+          {composition ? (
+            <ChoiceGroup
+              options={viscosityOptions}
+              value={viscosity}
+              onChange={(value) => setValue("viscosity", value, validate)}
+            />
+          ) : (
+            <Text style={styles.hint}>Escolha o tipo para ver as viscosidades.</Text>
+          )}
+          {viscosity === OTHER_VISCOSITY && (
+            <TextInput
+              style={[styles.textInput, !!errors.customViscosity && styles.fieldError]}
+              value={customViscosity}
+              onChangeText={(text) => setValue("customViscosity", text.toUpperCase(), validate)}
+              placeholder="Ex.: 0W-16"
+              placeholderTextColor={Colors.textLight}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              accessibilityLabel="Outra viscosidade"
+            />
+          )}
+          {!!(errors.viscosity || errors.customViscosity) && (
+            <Text style={styles.errorText}>
+              {errors.viscosity?.message ?? errors.customViscosity?.message}
+            </Text>
+          )}
+
+          <Text style={styles.fieldLabel}>Embalagem</Text>
+          <ChoiceGroup
+            options={[...PACKAGE_OPTIONS]}
+            value={packageType}
+            onChange={(value) => setValue("packageType", value, validate)}
+          />
+          {!!errors.packageType && <Text style={styles.errorText}>{errors.packageType.message}</Text>}
+        </Block>
+
+        <Block title="O QUE FOI TROCADO">
+          <View>
+            {MAINTENANCE_TYPE_OPTIONS.map((option, index) => {
+              const checked = selectedTypes.includes(option.value);
+              return (
+                <Pressable
+                  key={option.value}
+                  style={[styles.itemRow, index > 0 && styles.itemRowBorder]}
+                  onPress={() => toggleType(option.value)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={option.label}
+                >
+                  <Text style={styles.itemLabel}>{option.label}</Text>
+                  <Checkbox checked={checked} />
+                </Pressable>
+              );
+            })}
+          </View>
+          {!!errors.selectedTypes && (
+            <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
+          )}
+        </Block>
+
+        <Block title="PRÓXIMA TROCA" dark>
+          {selectedTypes.length === 0 ? (
+            <Text style={styles.darkHint}>Marque o que foi trocado para calcular a próxima troca.</Text>
+          ) : debouncedMileage <= 0 ? (
+            <Text style={styles.darkHint}>Informe o km atual para calcular a próxima troca.</Text>
+          ) : !policy ? (
+            <Text style={styles.darkHint}>
+              {headlineQuery?.isError ? "Não foi possível calcular o prazo." : "Calculando..."}
+            </Text>
+          ) : (
+            <>
+              <View style={styles.nextGrid}>
+                <View style={styles.nextCell}>
+                  <Text style={styles.darkHint}>Com</Text>
+                  <Text style={styles.nextValue}>{formatKm(nextKm)}</Text>
+                </View>
+                <View style={styles.nextCell}>
+                  <Text style={styles.darkHint}>ou até</Text>
+                  <Text style={styles.nextValue}>{nextDate}</Text>
+                </View>
+              </View>
+
+              {isEditingDeadline && (
+                <View style={styles.deadlineEditor}>
+                  <Text style={styles.darkLabel} nativeID="next-km-label">
+                    Km da próxima troca
+                  </Text>
+                  <TextInput
+                    style={styles.darkInput}
+                    value={kmInput(customNextKm)}
+                    onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
+                    placeholder={kmInput(policy.suggestedAbsoluteNextChangeInKm)}
+                    placeholderTextColor={Colors.textLight}
+                    keyboardType="number-pad"
+                    accessibilityLabelledBy="next-km-label"
+                    maxLength={9}
+                  />
+                </View>
+              )}
+
+              <Text style={styles.darkHint}>
+                Prazo sugerido: km atual + {formatKm(policy.suggestedNextChangeInKm)} ou{" "}
+                {policy.intervalMonths} meses. Confira o manual do carro.
               </Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </Block>
+              <TouchableOpacity
+                style={styles.deadlineLink}
+                onPress={() => {
+                  setCustomNextKm(isEditingDeadline ? 0 : policy.suggestedAbsoluteNextChangeInKm);
+                  setIsEditingDeadline((open) => !open);
+                }}
+                hitSlop={8}
+              >
+                <Text style={styles.deadlineLinkText}>
+                  {isEditingDeadline ? "Usar prazo sugerido" : "Alterar prazo"}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </Block>
 
-      <Text style={styles.signature}>
-        Registrado por <Text style={styles.signatureStrong}>{firstName(employee?.name) || "—"}</Text>
-        {" · "}
-        <Text style={styles.signatureStrong}>{employee?.companyName ?? "—"}</Text>
-      </Text>
+        <Text style={styles.signature}>
+          Registrado por <Text style={styles.signatureStrong}>{firstName(employee?.name) || "—"}</Text>
+          {" · "}
+          <Text style={styles.signatureStrong}>{employee?.companyName ?? "—"}</Text>
+        </Text>
 
-      <Button
-        title="Salvar etiqueta"
-        onPress={handleSubmit(onSubmit, onInvalid)}
-        loading={isSaving}
-        style={styles.saveButton}
-        textStyle={styles.saveButtonText}
-      />
-    </ScrollView>
+        <Button
+          title="Salvar etiqueta"
+          onPress={handleSubmit(onSubmit, onInvalid)}
+          loading={isSaving}
+          style={styles.saveButton}
+          textStyle={styles.saveButtonText}
+        />
+      </ScrollView>
+    </SafeScreen>
   );
 }
 

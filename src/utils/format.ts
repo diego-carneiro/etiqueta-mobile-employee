@@ -119,3 +119,27 @@ export const oilSentence = (oil: {
   composition?: string | null;
 }) =>
   [oil.brand, oil.viscosity, oil.composition?.toLowerCase()].filter(Boolean).join(" ") || "—";
+
+/**
+ * Embalagens aceitas (ajuste 6.4): só Litro e Granel. Etiquetas antigas com
+ * "Frasco lacrado" ou "Galão" não mostram a embalagem.
+ */
+export const PACKAGE_OPTIONS = ["Litro", "Granel"] as const;
+
+export const visiblePackage = (packageType: string | null | undefined) =>
+  PACKAGE_OPTIONS.find(
+    (option) => option.toLowerCase() === packageType?.trim().toLowerCase(),
+  ) ?? null;
+
+/** Chips do óleo (P03 e P10): marca · viscosidade · composição · embalagem. */
+export const oilChips = (
+  item:
+    | Pick<LabelItem, "brand" | "viscosity" | "composition" | "packageType">
+    | null
+    | undefined,
+): string[] =>
+  item
+    ? [item.brand, item.viscosity, item.composition, visiblePackage(item.packageType)].filter(
+        (value): value is string => !!value,
+      )
+    : [];

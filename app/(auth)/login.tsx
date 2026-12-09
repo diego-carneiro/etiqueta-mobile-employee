@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, BorderRadius, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
-import { InlineNotice } from "@/components/ui/Brand";
 import { Logo } from "@/components/brand/Logo";
 import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
@@ -58,13 +57,13 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 64, paddingBottom: insets.bottom + 32 },
+          { paddingTop: 64, paddingBottom: insets.bottom + 32 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -121,11 +120,12 @@ export default function LoginScreen() {
           >
             <Text style={styles.forgotText}>Esqueci a senha</Text>
           </TouchableOpacity>
-          {showForgotNotice && (
-            <InlineNotice text="Disponível em breve" />
-          )}
-
           <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
+          {showForgotNotice && (
+            <Text style={styles.forgotMessage} accessibilityRole="alert">
+              Para trocar sua senha, fale com o administrador da sua loja.
+            </Text>
+          )}
         </View>
 
         <Text style={styles.footer}>Não tem acesso? Fale com o responsável da sua loja.</Text>
@@ -202,6 +202,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.primary,
     textDecorationLine: "underline",
+  },
+  forgotMessage: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: Colors.textPrimary,
+    textAlign: "center",
   },
   footer: {
     marginTop: "auto",

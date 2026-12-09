@@ -67,3 +67,17 @@ export const useCreateLabel = () => {
     },
   });
 };
+
+/**
+ * Placas das etiquetas mais recentes de um filtro, sem repetir (P02:
+ * "Últimas placas" do funcionário logado).
+ */
+export const useRecentPlates = (filter: LabelsQueryParams, max: number, enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.labels.list({ ...filter, recentPlates: max }),
+    queryFn: () => getLabels(filter, { page: 1, pageSize: max * 5 }),
+    select: (page) =>
+      [...new Set(page.data.map((label) => label.vehicleLicensePlate).filter(Boolean))]
+        .slice(0, max) as string[],
+    enabled,
+  });

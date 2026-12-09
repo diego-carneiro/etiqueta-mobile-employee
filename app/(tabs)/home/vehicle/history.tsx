@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
+import { SafeScreen } from "@/components/ui/SafeScreen";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
@@ -12,6 +12,7 @@ import {
   formatKm,
   formatVehicleName,
   itemsList,
+  oilChips,
 } from "@/src/utils/format";
 import { getNextChange, sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { LoadingState } from "@/components/ui/LoadingState";
@@ -21,7 +22,6 @@ import { ringStatusColor, StatusPill } from "@/components/ui/StatusRing";
 
 /** P10 Histórico completo da placa: todas as trocas, de todas as lojas. */
 export default function PlateHistoryScreen() {
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
@@ -36,73 +36,71 @@ export default function PlateHistoryScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a placa" />
+    <SafeScreen>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: 12 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a placa" />
 
-      <View style={styles.titleBlock}>
-        <SectionLabel color={Colors.primary}>
-          {formatVehicleName(vehicle).toUpperCase()}
-        </SectionLabel>
-        <Text style={styles.h1}>Histórico completo</Text>
-        <Text style={styles.subtitle}>
-          Cliente: {customer?.name ?? "…"} · todas as lojas
-        </Text>
-      </View>
-
-      <View style={styles.nextCard}>
-        <View style={styles.diamondBox}>
-          <View style={[styles.diamond, { backgroundColor: ringStatusColor(next.status) }]} />
-        </View>
-        <View style={styles.nextText}>
-          <Text style={styles.nextTitle}>Próxima troca</Text>
-          <Text style={styles.nextSub}>
-            {next.date ? `${next.date} ou ${next.km}` : "Sem previsão"}
+        <View style={styles.titleBlock}>
+          <SectionLabel color={Colors.primary}>
+            {formatVehicleName(vehicle).toUpperCase()}
+          </SectionLabel>
+          <Text style={styles.h1}>Histórico completo</Text>
+          <Text style={styles.subtitle}>
+            Cliente: {customer?.name ?? "…"} · todas as lojas
           </Text>
         </View>
-        <StatusPill status={next.status} small />
-      </View>
 
-      {labels.length === 0 ? (
-        <Text style={styles.empty}>Nenhuma troca registrada nesta placa.</Text>
-      ) : (
-        labels.map((label) => {
-          const items = label.itemsApplied ?? [];
-          const names = items
-            .map(getMaintenanceTypeLabel)
-            .filter((name): name is string => !!name);
-          const oil = items.find((item) => item.providedServiceId === 1) ?? items[0];
-          const specs = oil
-            ? [oil.brand, oil.viscosity, oil.composition, oil.packageType].filter(
-                (value): value is string => !!value,
-              )
-            : [];
-          return (
-            <View key={label.id} style={styles.card}>
-              <View style={styles.cardTop}>
-                <Text style={styles.cardDate}>{formatDate(label.createdAt)}</Text>
-                <Text style={styles.cardKm}>{formatKm(label.mileage)}</Text>
-              </View>
-              <Text style={styles.cardStore}>
-                {label.companyName ?? "Loja não informada"}
-                {label.employeeName ? ` · por ${firstName(label.employeeName)}` : ""}
-              </Text>
-              {specs.length > 0 && (
-                <View style={styles.chips}>
-                  {specs.map((spec) => (
-                    <SpecChip key={spec} label={spec} small />
-                  ))}
+        <View style={styles.nextCard}>
+          <View style={styles.diamondBox}>
+            <View style={[styles.diamond, { backgroundColor: ringStatusColor(next.status) }]} />
+          </View>
+          <View style={styles.nextText}>
+            <Text style={styles.nextTitle}>Próxima troca</Text>
+            <Text style={styles.nextSub}>
+              {next.date ? `${next.date} ou ${next.km}` : "Sem previsão"}
+            </Text>
+          </View>
+          <StatusPill status={next.status} small />
+        </View>
+
+        {labels.length === 0 ? (
+          <Text style={styles.empty}>Nenhuma troca registrada nesta placa.</Text>
+        ) : (
+          labels.map((label) => {
+            const items = label.itemsApplied ?? [];
+            const names = items
+              .map(getMaintenanceTypeLabel)
+              .filter((name): name is string => !!name);
+            const oil = items.find((item) => item.providedServiceId === 1) ?? items[0];
+            const specs = oilChips(oil);
+            return (
+              <View key={label.id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.cardDate}>{formatDate(label.createdAt)}</Text>
+                  <Text style={styles.cardKm}>{formatKm(label.mileage)}</Text>
                 </View>
-              )}
-              <Text style={styles.cardItems}>{itemsList(names)}</Text>
-            </View>
-          );
-        })
-      )}
-    </ScrollView>
+                <Text style={styles.cardStore}>
+                  {label.companyName ?? "Loja não informada"}
+                  {label.employeeName ? ` · por ${firstName(label.employeeName)}` : ""}
+                </Text>
+                {specs.length > 0 && (
+                  <View style={styles.chips}>
+                    {specs.map((spec) => (
+                      <SpecChip key={spec} label={spec} small />
+                    ))}
+                  </View>
+                )}
+                <Text style={styles.cardItems}>{itemsList(names)}</Text>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </SafeScreen>
   );
 }
 

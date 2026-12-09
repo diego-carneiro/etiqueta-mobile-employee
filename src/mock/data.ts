@@ -99,9 +99,8 @@ export const VISCOSITIES: Record<string, CatalogEntry[]> = {
 };
 
 export const PACKAGE_TYPES: CatalogEntry[] = [
-  { id: 1, name: "Frasco lacrado" },
-  { id: 2, name: "Galão" },
-  { id: 3, name: "Granel" },
+  { id: 1, name: "Litro" },
+  { id: 2, name: "Granel" },
 ];
 
 /** Intervalo de troca de cada item (KM e meses). */
@@ -214,10 +213,10 @@ const SEEDS: VehicleSeed[] = [
     customer: customer("Marcos da Silva", "123.456.789-00", "(11) 98765-4321", "Avenida Paulista", 1000, "Bela Vista", "01310-100"),
     daysToNext: 9,
     labels: [
-      { daysAgo: 171, time: [9, 20], mileage: 48_600, items: [1, 2], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 171, time: [9, 20], mileage: 48_600, items: [1, 2], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Litro") },
       { daysAgo: 357, time: [15, 40], mileage: 38_900, items: [1, 2, 3], by: "ana", oil: oil("Motul", "5W-30", "Sintético", "Granel") },
       { daysAgo: 533, time: [10, 5], mileage: 29_400, items: [1, 2], by: "paulo", oil: oil("Mobil", "5W-30", "Sintético", "Granel") },
-      { daysAgo: 707, time: [11, 30], mileage: 19_800, items: [1, 2, 4], by: "paulo", oil: oil("Mobil", "5W-30", "Sintético", "Galão") },
+      { daysAgo: 707, time: [11, 30], mileage: 19_800, items: [1, 2, 4], by: "paulo", oil: oil("Mobil", "5W-30", "Sintético", "Litro") },
     ],
   },
   {
@@ -228,9 +227,9 @@ const SEEDS: VehicleSeed[] = [
     approvalStatus: 1,
     customer: customer("Juliana Prado", "234.567.890-11", "(11) 97654-3210", "Rua Augusta", 512, "Consolação", "01305-000"),
     labels: [
-      { daysAgo: 0, time: [10, 15], mileage: 72_300, items: [1, 2, 3], by: "carlos", oil: oil("Motul", "5W-40", "Sintético", "Frasco lacrado") },
+      { daysAgo: 0, time: [10, 15], mileage: 72_300, items: [1, 2, 3], by: "carlos", oil: oil("Motul", "5W-40", "Sintético", "Litro") },
       { daysAgo: 183, time: [14, 10], mileage: 63_100, items: [1, 2], by: "ana", oil: oil("Motul", "5W-40", "Sintético", "Granel") },
-      { daysAgo: 368, time: [9, 45], mileage: 53_800, items: [1, 2, 5], by: "carlos", oil: oil("Shell", "5W-40", "Sintético", "Galão") },
+      { daysAgo: 368, time: [9, 45], mileage: 53_800, items: [1, 2, 5], by: "carlos", oil: oil("Shell", "5W-40", "Sintético", "Litro") },
     ],
   },
   {
@@ -242,7 +241,7 @@ const SEEDS: VehicleSeed[] = [
     customer: customer("Roberto Nunes", "345.678.901-22", "(11) 96543-2109", "Rua Vergueiro", 2300, "Vila Mariana", "04101-000"),
     daysToNext: 6,
     labels: [
-      { daysAgo: 176, time: [8, 50], mileage: 41_700, items: [1, 2], by: "ana", oil: oil("Shell", "0W-20", "Sintético", "Frasco lacrado") },
+      { daysAgo: 176, time: [8, 50], mileage: 41_700, items: [1, 2], by: "ana", oil: oil("Shell", "0W-20", "Sintético", "Litro") },
       { daysAgo: 359, time: [16, 20], mileage: 32_400, items: [1, 2, 3], by: "carlos", oil: oil("Shell", "0W-20", "Sintético", "Granel") },
     ],
   },
@@ -256,7 +255,7 @@ const SEEDS: VehicleSeed[] = [
     daysToNext: -12,
     labels: [
       { daysAgo: 194, time: [17, 30], mileage: 88_200, items: [1, 2], by: "paulo", oil: oil("Lubrax", "15W-40", "Semissintético", "Granel") },
-      { daysAgo: 380, time: [11, 15], mileage: 81_000, items: [1, 2, 8], by: "ana", oil: oil("Lubrax", "15W-40", "Semissintético", "Galão") },
+      { daysAgo: 380, time: [11, 15], mileage: 81_000, items: [1, 2, 8], by: "ana", oil: oil("Lubrax", "15W-40", "Semissintético", "Litro") },
     ],
   },
   {
@@ -268,7 +267,7 @@ const SEEDS: VehicleSeed[] = [
     customer: customer("Lucas Martins", "567.890.123-44", "(11) 94321-0987", "Rua Domingos de Morais", 88, "Vila Mariana", "04010-000"),
     daysToNext: 1,
     labels: [
-      { daysAgo: 181, time: [13, 5], mileage: 97_400, items: [1, 2, 6], by: "carlos", oil: oil("Castrol", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 181, time: [13, 5], mileage: 97_400, items: [1, 2, 6], by: "carlos", oil: oil("Castrol", "5W-30", "Sintético", "Litro") },
       { daysAgo: 362, time: [10, 40], mileage: 87_900, items: [1, 2, 7], by: "paulo", oil: oil("Castrol", "5W-30", "Sintético", "Granel") },
     ],
   },
@@ -291,7 +290,7 @@ const SEEDS: VehicleSeed[] = [
     approvalStatus: 1,
     customer: customer("Patrícia Souza", "789.012.345-66", "(11) 92109-8765", "Rua da Consolação", 340, "Centro", "01302-000"),
     labels: [
-      { daysAgo: 0, time: [11, 42], mileage: 35_800, items: [1, 2], by: "carlos", oil: oil("Mobil", "5W-30", "Sintético", "Frasco lacrado") },
+      { daysAgo: 0, time: [11, 42], mileage: 35_800, items: [1, 2], by: "carlos", oil: oil("Mobil", "5W-30", "Sintético", "Litro") },
       { daysAgo: 185, time: [9, 10], mileage: 26_100, items: [1, 2], by: "ana", oil: oil("Mobil", "5W-30", "Sintético", "Granel") },
     ],
   },
@@ -303,7 +302,7 @@ const SEEDS: VehicleSeed[] = [
     approvalStatus: 1,
     customer: customer("Bruno Oliveira", "890.123.456-77", "(11) 91098-7654", "Rua Teodoro Sampaio", 1200, "Pinheiros", "05406-000"),
     labels: [
-      { daysAgo: 0, time: [8, 50], mileage: 44_100, items: [1, 2], by: "ana", oil: oil("Petronas", "0W-20", "Sintético", "Frasco lacrado") },
+      { daysAgo: 0, time: [8, 50], mileage: 44_100, items: [1, 2], by: "ana", oil: oil("Petronas", "0W-20", "Sintético", "Litro") },
     ],
   },
   {
@@ -325,7 +324,7 @@ const SEEDS: VehicleSeed[] = [
     approvalStatus: 1,
     customer: customer("Ana Paula Ribeiro", "012.345.678-99", "(11) 99876-5432", "Rua Haddock Lobo", 595, "Cerqueira César", "01414-001"),
     labels: [
-      { daysAgo: 1, time: [14, 5], mileage: 104_300, items: [1, 2, 4], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Galão") },
+      { daysAgo: 1, time: [14, 5], mileage: 104_300, items: [1, 2, 4], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Litro") },
       { daysAgo: 186, time: [10, 50], mileage: 95_000, items: [1, 2], by: "carlos", oil: oil("Motul", "5W-30", "Sintético", "Granel") },
     ],
   },
@@ -362,12 +361,12 @@ const FILLER_NAMES = [
 ];
 
 const FILLER_OILS: OilSpec[] = [
-  oil("Mobil", "5W-30", "Sintético", "Frasco lacrado"),
+  oil("Mobil", "5W-30", "Sintético", "Litro"),
   oil("Shell", "0W-20", "Sintético", "Granel"),
   oil("Lubrax", "15W-40", "Semissintético", "Granel"),
-  oil("Motul", "5W-40", "Sintético", "Galão"),
+  oil("Motul", "5W-40", "Sintético", "Litro"),
   oil("Ipiranga", "20W-50", "Mineral", "Granel"),
-  oil("Castrol", "10W-40", "Semissintético", "Frasco lacrado"),
+  oil("Castrol", "10W-40", "Semissintético", "Litro"),
 ];
 
 const FILLER_ITEMS = [[1, 2], [1, 2, 3], [1, 2], [1, 2, 4], [1, 2, 5], [1, 2, 3, 4]];

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { SafeScreen } from "@/components/ui/SafeScreen";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -10,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
@@ -19,7 +19,6 @@ import {
   useApproveVehicle,
   useVehicleByLicensePlate,
 } from "@/src/api/hooks/useVehicles";
-import { recentPlates } from "@/src/storage/recentPlates";
 import { maskCpf } from "@/src/utils/format";
 import { Button } from "@/components/ui/Button";
 import { CheckMarkIcon, LockIcon } from "@/components/ui/Icons";
@@ -31,7 +30,6 @@ const PLATE_PATTERN = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
 /** P07 Aprovar cliente: placa com cadastro pendente. */
 export default function ApproveCustomerScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
@@ -78,7 +76,6 @@ export default function ApproveCustomerScreen() {
           year: yearNumber,
         },
       });
-      await recentPlates.replace(vehicle.licensePlate, approved.licensePlate);
       router.replace({
         pathname: "/home/customer-info",
         params: { licensePlate: approved.licensePlate },
@@ -108,77 +105,79 @@ export default function ApproveCustomerScreen() {
   ];
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+    <SafeScreen>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a busca" />
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingTop: 12 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <PlateHeader plate={vehicle.licensePlate} backLabel="Voltar para a busca" />
 
-        <View style={styles.titleBlock}>
-          <View style={styles.pendingTag}>
-            <Text style={styles.pendingText}>CADASTRO PENDENTE</Text>
-          </View>
-          <Text style={styles.h1}>Aprovar cliente</Text>
-        </View>
-
-        <View style={[styles.card, styles.customerCard]}>
-          <View style={styles.cardTitleRow}>
-            <Text style={styles.cardTitle}>CLIENTE</Text>
-            <View style={styles.readOnly}>
-              <LockIcon size={14} color={Colors.textSecondary} strokeWidth={2.4} />
-              <Text style={styles.cardNote}>só consulta</Text>
+          <View style={styles.titleBlock}>
+            <View style={styles.pendingTag}>
+              <Text style={styles.pendingText}>CADASTRO PENDENTE</Text>
             </View>
+            <Text style={styles.h1}>Aprovar cliente</Text>
           </View>
-          {customerRows.map((row) => (
-            <View key={row.label} style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{row.label}</Text>
-              <Text style={styles.infoValue}>{row.value}</Text>
-            </View>
-          ))}
-        </View>
 
-        <View style={[styles.card, styles.carCard]}>
-          <View style={[styles.cardTitleRow, styles.spaceBetween]}>
-            <Text style={[styles.cardTitle, { color: Colors.primary }]}>CARRO</Text>
-            <Text style={styles.cardNote}>pode corrigir</Text>
+          <View style={[styles.card, styles.customerCard]}>
+            <View style={styles.cardTitleRow}>
+              <Text style={styles.cardTitle}>CLIENTE</Text>
+              <View style={styles.readOnly}>
+                <LockIcon size={14} color={Colors.textSecondary} strokeWidth={2.4} />
+                <Text style={styles.cardNote}>só consulta</Text>
+              </View>
+            </View>
+            {customerRows.map((row) => (
+              <View key={row.label} style={styles.infoRow}>
+                <Text style={styles.infoLabel}>{row.label}</Text>
+                <Text style={styles.infoValue}>{row.value}</Text>
+              </View>
+            ))}
           </View>
-          <Field
-            label="Placa"
-            value={plate}
-            onChangeText={(text) => setPlate(normalizePlate(text))}
-            autoCapitalize="characters"
-            maxLength={7}
-            inputStyle={styles.plateInput}
-          />
-          <View style={styles.twoColumns}>
-            <Field label="Fabricante" value={brand} onChangeText={setBrand} />
-            <Field label="Modelo" value={model} onChangeText={setModel} />
-          </View>
-          <View style={styles.halfWidth}>
+
+          <View style={[styles.card, styles.carCard]}>
+            <View style={[styles.cardTitleRow, styles.spaceBetween]}>
+              <Text style={[styles.cardTitle, { color: Colors.primary }]}>CARRO</Text>
+              <Text style={styles.cardNote}>pode corrigir</Text>
+            </View>
             <Field
-              label="Ano"
-              value={year}
-              onChangeText={(text) => setYear(text.replace(/\D/g, "").slice(0, 4))}
-              keyboardType="number-pad"
-              maxLength={4}
+              label="Placa"
+              value={plate}
+              onChangeText={(text) => setPlate(normalizePlate(text))}
+              autoCapitalize="characters"
+              maxLength={7}
+              inputStyle={styles.plateInput}
             />
+            <View style={styles.twoColumns}>
+              <Field label="Fabricante" value={brand} onChangeText={setBrand} />
+              <Field label="Modelo" value={model} onChangeText={setModel} />
+            </View>
+            <View style={styles.halfWidth}>
+              <Field
+                label="Ano"
+                value={year}
+                onChangeText={(text) => setYear(text.replace(/\D/g, "").slice(0, 4))}
+                keyboardType="number-pad"
+                maxLength={4}
+              />
+            </View>
           </View>
-        </View>
 
-        <Button
-          title="Aprovar cliente"
-          icon={<CheckMarkIcon size={20} color="#FFFFFF" />}
-          onPress={handleApprove}
-          loading={isPending}
-          style={styles.approveButton}
-        />
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <Button
+            title="Aprovar cliente"
+            icon={<CheckMarkIcon size={20} color="#FFFFFF" />}
+            onPress={handleApprove}
+            loading={isPending}
+            style={styles.approveButton}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeScreen>
   );
 }
 

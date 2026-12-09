@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   ScrollView,
@@ -8,12 +8,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { authStorage } from "@/src/api/authStorage";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
-import { useLabelsCount } from "@/src/api/hooks/useLabels";
+import { useLabelsCount, useRecentPlates } from "@/src/api/hooks/useLabels";
 import {
   isNotFoundError,
   normalizePlate,
@@ -24,7 +24,6 @@ import type { Vehicle } from "@/src/api/services/vehiclesService";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
 import { MOCK_MODE, MOCK_SEARCH_PLATE } from "@/src/mock/config";
-import { recentPlates } from "@/src/storage/recentPlates";
 import { firstName, formatVehicleName } from "@/src/utils/format";
 import { getNextChange } from "@/src/utils/nextChange";
 import { todayStart } from "@/src/utils/periods";
@@ -50,26 +49,19 @@ export default function SearchPlateScreen() {
   const [username, setUsername] = useState("");
   const [plateInput, setPlateInput] = useState(MOCK_MODE ? MOCK_SEARCH_PLATE : "");
   const [searchingPlate, setSearchingPlate] = useState<string | null>(null);
-  const [recents, setRecents] = useState<string[]>([]);
 
   useEffect(() => {
     authStorage.getUserId().then((id) => setEmployeeId(id ?? ""));
     authStorage.getUsername().then((name) => setUsername(name ?? ""));
   }, []);
 
-  // Recarrega ao voltar para a tela (nova busca, cliente aprovado...).
-  useFocusEffect(
-    useCallback(() => {
-      recentPlates.get().then(setRecents);
-    }, []),
-  );
-
   const { data: employee } = useEmployeeById(employeeId);
-  const companyId = employee?.companyId ?? "";
+  // Ajustes 2.2 e 2.3: só o que o funcionário logado registrou.
   const { data: todayCount } = useLabelsCount(
-    { CompanyId: companyId, DateFrom: todayStart() },
-    !!companyId,
+    { EmployeeId: employeeId, DateFrom: todayStart() },
+    !!employeeId,
   );
+  const { data: recents = [] } = useRecentPlates({ EmployeeId: employeeId }, 4, !!employeeId);
   const recentVehicles = useVehiclesByPlates(recents);
 
   const greetingName = firstName(employee?.name ?? username) || "Usuário";
@@ -95,7 +87,6 @@ export default function SearchPlateScreen() {
         return;
       }
 
-      setRecents(await recentPlates.add(plate));
       if (vehicle.approvalStatus === 0) {
         router.push({ pathname: "/home/approve", params: { licensePlate: plate } });
       } else {
@@ -157,8 +148,8 @@ export default function SearchPlateScreen() {
           <Text style={styles.todayNumber}>{todayCount ?? "–"}</Text>
           <Text style={styles.todayText}>
             {todayCount === 1
-              ? "etiqueta registrada hoje pela loja"
-              : "etiquetas registradas hoje pela loja"}
+              ? "etiqueta registrada hoje por você"
+              : "etiquetas registradas hoje por você"}
           </Text>
         </View>
 

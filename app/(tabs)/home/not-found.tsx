@@ -1,7 +1,7 @@
 import React from "react";
+import { SafeScreen } from "@/components/ui/SafeScreen";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 import { authStorage } from "@/src/api/authStorage";
@@ -13,7 +13,6 @@ import { StatusRing } from "@/components/ui/StatusRing";
 /** P06 Placa ainda sem cadastro. */
 export default function PlateNotFoundScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
@@ -37,43 +36,45 @@ export default function PlateNotFoundScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <PlateHeader plate={licensePlate} backLabel="Voltar para a busca" />
+    <SafeScreen>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: 12 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <PlateHeader plate={licensePlate} backLabel="Voltar para a busca" />
 
-      <View style={styles.ring}>
-        <StatusRing days={null} compact />
-      </View>
+        <View style={styles.ring}>
+          <StatusRing days={null} compact />
+        </View>
 
-      <View style={styles.texts}>
-        <Text style={styles.h1}>Placa ainda sem cadastro</Text>
-        <Text style={styles.body}>
-          Nenhum motorista cadastrou este carro no app. Você pode registrar a troca agora e
-          convidar o dono.
-        </Text>
-      </View>
+        <View style={styles.texts}>
+          <Text style={styles.h1}>Placa ainda sem cadastro</Text>
+          <Text style={styles.body}>
+            Nenhum motorista cadastrou este carro no app. Você pode registrar a troca agora e
+            convidar o dono.
+          </Text>
+        </View>
 
-      <View style={styles.actions}>
-        <Button
-          title="Registrar a troca mesmo assim"
-          onPress={() =>
-            router.push({ pathname: "/home/vehicle/label", params: { licensePlate } })
-          }
-        />
-        <Button
-          title="Convidar pelo WhatsApp"
-          variant="secondary"
-          icon={<WhatsAppIcon size={20} color={Colors.primary} />}
-          onPress={inviteOnWhatsApp}
-        />
-        <Text style={styles.caption}>
-          A troca fica guardada na placa e aparece quando o motorista se cadastrar.
-        </Text>
-      </View>
-    </ScrollView>
+        <View style={styles.actions}>
+          <Button
+            title="Registrar a troca mesmo assim"
+            onPress={() =>
+              router.push({ pathname: "/home/vehicle/label", params: { licensePlate } })
+            }
+          />
+          <Button
+            title="Convidar pelo WhatsApp"
+            variant="secondary"
+            icon={<WhatsAppIcon size={20} color={Colors.primary} />}
+            onPress={inviteOnWhatsApp}
+          />
+          <Text style={styles.caption}>
+            A troca fica guardada na placa e aparece quando o motorista se cadastrar.
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeScreen>
   );
 }
 

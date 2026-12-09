@@ -19,16 +19,6 @@ export const MOCK_LOGIN = {
   password: "12345678",
 };
 
-/**
- * "Últimas placas" do P02 na primeira abertura, como no canvas. Situação de
- * cada placa de teste:
- * - RVB2E03 cadastro pendente (abre o P07; depois de aprovada, ATENÇÃO)
- * - FTR4B21 EM DIA · QOP7H55 ATENÇÃO · GHK2J09 VENCIDA
- * - HJK5L78 TROQUE JÁ · MCK0A00 SEM REGISTRO
- * - qualquer outra placa válida: sem cadastro (P06)
- */
-export const MOCK_RECENT_PLATES = ["RVB2E03", "FTR4B21", "QOP7H55", "GHK2J09"];
-
 /** Placa já digitada na busca (P02), como no canvas. */
 export const MOCK_SEARCH_PLATE = "RVB2E03";
 
@@ -38,6 +28,6 @@ export const MOCK_LABEL_FORM = {
   brand: "Motul",
   composition: "Sintético",
   viscosity: "5W-30",
-  packageType: "Frasco lacrado",
+  packageType: "Litro",
   selectedTypes: [1, 2],
 };

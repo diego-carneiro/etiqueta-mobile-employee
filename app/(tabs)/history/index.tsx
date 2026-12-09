@@ -14,7 +14,7 @@ import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 import { useLabelsCount, useLabelsInfinite } from "@/src/api/hooks/useLabels";
 import type { Label, LabelsQueryParams } from "@/src/api/services/labelsService";
 import { Colors, Fonts } from "@/src/constants/Styles";
-import { firstName, formatDayTime, serviceSummary } from "@/src/utils/format";
+import { formatDayTime, serviceSummary } from "@/src/utils/format";
 import { lastDaysStart, todayStart } from "@/src/utils/periods";
 import { PageTitle } from "@/components/ui/Brand";
 import { FilterPill } from "@/components/ui/Choice";
@@ -27,7 +27,7 @@ const PERIODS: { id: Period; label: string; from: () => string }[] = [
   { id: "month", label: "Mês", from: () => lastDaysStart(30) },
 ];
 
-/** P08 Etiquetas registradas pela loja no período. */
+/** P08 Etiquetas registradas pelo funcionário logado no período. */
 export default function StoreLabelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,15 +39,15 @@ export default function StoreLabelsScreen() {
   }, []);
 
   const { data: employee } = useEmployeeById(employeeId);
-  const companyId = employee?.companyId ?? "";
-  const enabled = !!companyId;
+  // Ajustes 5.1 e 5.2: lista e contadores só do funcionário logado.
+  const enabled = !!employeeId;
 
   const filters = useMemo(
     () =>
       Object.fromEntries(
-        PERIODS.map((p) => [p.id, { CompanyId: companyId, DateFrom: p.from() }]),
+        PERIODS.map((p) => [p.id, { EmployeeId: employeeId, DateFrom: p.from() }]),
       ) as Record<Period, LabelsQueryParams>,
-    [companyId],
+    [employeeId],
   );
 
   const counts = {
@@ -123,7 +123,6 @@ export default function StoreLabelsScreen() {
               <Text style={styles.service} numberOfLines={1}>
                 {serviceSummary(item.itemsApplied)}
               </Text>
-              <Text style={styles.employee}>{firstName(item.employeeName)}</Text>
             </View>
           </TouchableOpacity>
         )}
@@ -198,11 +197,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     fontSize: 14,
     color: Colors.textPrimary,
-  },
-  employee: {
-    fontFamily: Fonts.body,
-    fontSize: 13,
-    color: Colors.textSecondary,
   },
   loading: {
     marginTop: 24,

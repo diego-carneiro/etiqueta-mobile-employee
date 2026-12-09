@@ -81,10 +81,19 @@ type Props = {
   date?: string;
   km?: string;
   compact?: boolean;
+  /** Tarja de status acima do anel (P03, ajuste 2B.1) em vez de abaixo. */
+  pillOnTop?: boolean;
 };
 
 /** Anel da próxima troca (componente "StatusTroca" do canvas). */
-export function StatusRing({ days, intervalDays = 180, date, km, compact = false }: Props) {
+export function StatusRing({
+  days,
+  intervalDays = 180,
+  date,
+  km,
+  compact = false,
+  pillOnTop = false,
+}: Props) {
   const status = getRingStatus(days);
   const s = STATUS[status];
   const size = compact ? 210 : 260;
@@ -132,6 +141,7 @@ export function StatusRing({ days, intervalDays = 180, date, km, compact = false
         days === null ? "Sem troca registrada" : `${s.label}: ${top.toLowerCase()} ${number} ${unit.toLowerCase()}`
       }
     >
+      {pillOnTop && <StatusPill status={status} />}
       <View style={{ width: size, height: size }}>
         <Svg width={size} height={size} viewBox="0 0 260 260">
           <Circle cx={130} cy={130} r={R} fill="#FFFFFF" stroke={Colors.badgeNeutral} strokeWidth={20} />
@@ -160,7 +170,7 @@ export function StatusRing({ days, intervalDays = 180, date, km, compact = false
           {!!unit && <Text style={[styles.unit, { fontSize: Math.round(20 * k) }]}>{unit}</Text>}
         </View>
       </View>
-      <StatusPill status={status} />
+      {!pillOnTop && <StatusPill status={status} />}
       {!!legend && <Text style={styles.legend}>{legend}</Text>}
     </View>
   );

@@ -20,7 +20,6 @@ import { InlineNotice } from "@/components/ui/Brand";
 import {
   BellIcon,
   ChevronRightIcon,
-  HelpIcon,
   LockIcon,
   LogoutIcon,
   StoreIcon,
@@ -33,10 +32,22 @@ import {
 import { useLabelsCount } from "@/src/api/hooks/useLabels";
 import { monthStart } from "@/src/utils/periods";
 
+// Ajuda e suporte saiu do app (ajuste 7.4): o suporte fica na Web Loja.
 const SETTINGS = [
-  { id: "notifications", label: "Notificações", Icon: BellIcon },
-  { id: "password", label: "Trocar senha", Icon: LockIcon },
-  { id: "help", label: "Ajuda e suporte", Icon: HelpIcon },
+  {
+    id: "notifications",
+    label: "Notificações",
+    Icon: BellIcon,
+    // Ajuste 7.2: formato da tela de avisos aguarda aprovação da proposta.
+    message: "Notificações: disponível em breve",
+  },
+  {
+    id: "password",
+    label: "Trocar senha",
+    Icon: LockIcon,
+    // Ajuste 7.3: o funcionário não troca a própria senha.
+    message: "Para trocar sua senha, fale com o administrador da sua loja.",
+  },
 ] as const;
 
 /** P09 Perfil. */
@@ -161,9 +172,9 @@ export default function ProfileScreen() {
   const storeName = employee?.companyName ?? "—";
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 24 }]}
+        contentContainerStyle={[styles.content, { paddingTop: 24 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.profileCard}>
@@ -213,7 +224,7 @@ export default function ProfileScreen() {
               key={id}
               style={[styles.settingRow, index > 0 && styles.rowBorder]}
               activeOpacity={0.7}
-              onPress={() => setNotice(label)}
+              onPress={() => setNotice(id)}
               accessibilityRole="button"
             >
               <Icon size={22} color={Colors.primary} strokeWidth={2} />
@@ -222,7 +233,12 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           ))}
         </View>
-        {!!notice && <InlineNotice text={`${notice}: disponível em breve`} />}
+        {notice === "notifications" && <InlineNotice text={SETTINGS[0].message} />}
+        {notice === "password" && (
+          <Text style={styles.passwordMessage} accessibilityRole="alert">
+            {SETTINGS[1].message}
+          </Text>
+        )}
 
         <Button
           title="Sair"
@@ -423,6 +439,13 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemibold,
     fontSize: 16,
     color: Colors.textPrimary,
+  },
+  passwordMessage: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: Colors.textPrimary,
+    textAlign: "center",
   },
   logout: {
     marginTop: "auto",
