@@ -190,7 +190,11 @@ const route = (
 export const mockAdapter: AxiosAdapter = (config) =>
   new Promise((resolve, reject) => {
     setTimeout(() => {
-      const { status, data } = route(config);
+      const { status, data: live } = route(config);
+      // Como na rede, cada resposta é uma cópia: o "banco" do mock não pode
+      // vazar a própria referência para o cache, senão uma troca salva muda o
+      // objeto em cache sem a tela saber e o P03 não atualiza.
+      const data = live === "" || live === undefined ? live : JSON.parse(JSON.stringify(live));
       if (status >= 200 && status < 300) {
         resolve(respond(config, status, data));
       } else {

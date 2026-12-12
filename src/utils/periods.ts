@@ -18,3 +18,13 @@ export const monthStart = () => {
   date.setDate(1);
   return date.toISOString();
 };
+
+/**
+ * Etiquetas do funcionário logado no mês atual. Histórico (P08, filtro "Mês")
+ * e Perfil (P09, "etiquetas este mês") usam este mesmo filtro, então contam
+ * igual e dividem o mesmo cache.
+ */
+export const monthLabelsFilter = (employeeId: string) => ({
+  EmployeeId: employeeId,
+  DateFrom: monthStart(),
+});

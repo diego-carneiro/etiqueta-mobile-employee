@@ -210,6 +210,16 @@ export default function NewLabelScreen() {
 
   const [isKmFocused, setIsKmFocused] = useState(false);
 
+  // Regras de km, mostradas embaixo de cada campo e que bloqueiam o salvar.
+  const mileageError =
+    lastLabel && mileage > 0 && mileage < lastLabel.mileage
+      ? `O km atual não pode ser menor que o da última troca (${formatKm(lastLabel.mileage)}).`
+      : undefined;
+  const nextKmError =
+    isEditingDeadline && customNextKm > 0 && customNextKm <= mileage
+      ? `A próxima troca precisa ser maior que o km atual (${formatKm(mileage)}).`
+      : undefined;
+
   const { mutateAsync: createLabel, isPending: isSaving } = useCreateLabel();
 
   const toggleType = (value: number) => {
@@ -231,18 +241,10 @@ export default function NewLabelScreen() {
       Alert.alert("Erro ao salvar", "Não foi possível identificar a sua loja. Saia e entre de novo.");
       return;
     }
-    if (lastLabel && values.mileage < lastLabel.mileage) {
-      Alert.alert(
-        "Confira o km",
-        `O km atual não pode ser menor que o da última troca (${formatKm(lastLabel.mileage)}).`,
-      );
-      return;
-    }
+    // As mensagens já aparecem embaixo dos campos; aqui só não deixa salvar.
+    if (lastLabel && values.mileage < lastLabel.mileage) return;
     const overrideKm = isEditingDeadline && customNextKm > 0 ? customNextKm : undefined;
-    if (overrideKm !== undefined && overrideKm <= values.mileage) {
-      Alert.alert("Confira o prazo", "O km da próxima troca precisa ser maior que o km atual.");
-      return;
-    }
+    if (overrideKm !== undefined && overrideKm <= values.mileage) return;
 
     const finalViscosity =
       values.viscosity === OTHER_VISCOSITY ? values.customViscosity.trim() : values.viscosity;
@@ -335,7 +337,7 @@ export default function NewLabelScreen() {
             style={[
               styles.kmField,
               isKmFocused && styles.kmFieldFocused,
-              !!errors.mileage && styles.fieldError,
+              !!(errors.mileage || mileageError) && styles.fieldError,
             ]}
           >
             <TextInput
@@ -354,7 +356,9 @@ export default function NewLabelScreen() {
             />
             <Text style={styles.kmSuffix}>km</Text>
           </View>
-          {!!errors.mileage && <Text style={styles.errorText}>{errors.mileage.message}</Text>}
+          {!!(errors.mileage || mileageError) && (
+            <Text style={styles.errorText}>{errors.mileage?.message ?? mileageError}</Text>
+          )}
           <Text style={styles.hint}>
             {lastLabel
               ? `Última troca: ${formatKm(lastLabel.mileage)} em ${formatDate(lastLabel.createdAt)}.`
@@ -472,7 +476,7 @@ export default function NewLabelScreen() {
                     Km da próxima troca
                   </Text>
                   <TextInput
-                    style={styles.darkInput}
+                    style={[styles.darkInput, !!nextKmError && styles.fieldError]}
                     value={kmInput(customNextKm)}
                     onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
                     placeholder={kmInput(policy.suggestedAbsoluteNextChangeInKm)}
@@ -481,6 +485,7 @@ export default function NewLabelScreen() {
                     accessibilityLabelledBy="next-km-label"
                     maxLength={9}
                   />
+                  {!!nextKmError && <Text style={styles.darkErrorText}>{nextKmError}</Text>}
                 </View>
               )}
 
@@ -514,6 +519,7 @@ export default function NewLabelScreen() {
           title="Salvar etiqueta"
           onPress={handleSubmit(onSubmit, onInvalid)}
           loading={isSaving}
+          disabled={!!mileageError || !!nextKmError}
           style={styles.saveButton}
           textStyle={styles.saveButtonText}
         />
@@ -723,6 +729,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodySemibold,
     fontSize: 13,
     color: Colors.error,
+  },
+  /** Mesmo erro, num tom mais claro para ler no bloco escuro. */
+  darkErrorText: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13,
+    color: "#FF8A80",
   },
   saveButton: {
     minHeight: 58,

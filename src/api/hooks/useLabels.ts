@@ -12,6 +12,7 @@ import {
   type LabelsQueryParams,
 } from "../services/labelsService";
 import { queryKeys } from "../queryKeys";
+import { normalizePlate } from "./useVehicles";
 
 /**
  * Quantidade de etiquetas de um filtro (ex.: loja + desde hoje), lida do
@@ -59,12 +60,15 @@ export const useCreateLabel = () => {
   return useMutation({
     mutationFn: ({ vehicleId, licensePlate, params }: CreateLabelVariables) =>
       createLabel({ vehicleId, licensePlate }, params),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["labels"] });
-      queryClient.invalidateQueries({
-        queryKey: ["vehicles", "plate", variables.licensePlate],
-      });
-    },
+    // Devolve a promise: o mutateAsync só resolve depois que o carro (P03) e
+    // as listas já foram recarregados, então "Ver este carro" abre atualizado.
+    onSuccess: (_data, variables) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["labels"] }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.vehicles.byPlate(normalizePlate(variables.licensePlate)),
+        }),
+      ]),
   });
 };
 

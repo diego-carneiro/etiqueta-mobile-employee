@@ -15,16 +15,22 @@ import { useLabelsCount, useLabelsInfinite } from "@/src/api/hooks/useLabels";
 import type { Label, LabelsQueryParams } from "@/src/api/services/labelsService";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { formatDayTime, serviceSummary } from "@/src/utils/format";
-import { lastDaysStart, todayStart } from "@/src/utils/periods";
+import { lastDaysStart, monthLabelsFilter, todayStart } from "@/src/utils/periods";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { PageTitle } from "@/components/ui/Brand";
 import { FilterPill } from "@/components/ui/Choice";
 
 type Period = "today" | "week" | "month";
 
-const PERIODS: { id: Period; label: string; from: () => string }[] = [
-  { id: "today", label: "Hoje", from: todayStart },
-  { id: "week", label: "7 dias", from: () => lastDaysStart(7) },
-  { id: "month", label: "Mês", from: () => lastDaysStart(30) },
+const PERIODS: {
+  id: Period;
+  label: string;
+  filter: (employeeId: string) => LabelsQueryParams;
+}[] = [
+  { id: "today", label: "Hoje", filter: (id) => ({ EmployeeId: id, DateFrom: todayStart() }) },
+  { id: "week", label: "7 dias", filter: (id) => ({ EmployeeId: id, DateFrom: lastDaysStart(7) }) },
+  // Correção 3: mês atual, o mesmo filtro do "etiquetas este mês" do Perfil.
+  { id: "month", label: "Mês", filter: monthLabelsFilter },
 ];
 
 /** P08 Etiquetas registradas pelo funcionário logado no período. */
@@ -32,28 +38,38 @@ export default function StoreLabelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [employeeId, setEmployeeId] = useState("");
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [period, setPeriod] = useState<Period>("today");
 
   useEffect(() => {
-    authStorage.getUserId().then((id) => setEmployeeId(id ?? ""));
+    authStorage
+      .getUserId()
+      .then((id) => setEmployeeId(id ?? ""))
+      .finally(() => setIsLoadingUser(false));
   }, []);
 
-  const { data: employee } = useEmployeeById(employeeId);
+  const employeeQuery = useEmployeeById(employeeId);
+  const employee = employeeQuery.data;
   // Ajustes 5.1 e 5.2: lista e contadores só do funcionário logado.
   const enabled = !!employeeId;
 
   const filters = useMemo(
     () =>
       Object.fromEntries(
-        PERIODS.map((p) => [p.id, { EmployeeId: employeeId, DateFrom: p.from() }]),
+        PERIODS.map((p) => [p.id, p.filter(employeeId)]),
       ) as Record<Period, LabelsQueryParams>,
     [employeeId],
   );
 
+  const countQueries = {
+    today: useLabelsCount(filters.today, enabled),
+    week: useLabelsCount(filters.week, enabled),
+    month: useLabelsCount(filters.month, enabled),
+  };
   const counts = {
-    today: useLabelsCount(filters.today, enabled).data,
-    week: useLabelsCount(filters.week, enabled).data,
-    month: useLabelsCount(filters.month, enabled).data,
+    today: countQueries.today.data,
+    week: countQueries.week.data,
+    month: countQueries.month.data,
   };
 
   const {
@@ -69,6 +85,13 @@ export default function StoreLabelsScreen() {
 
   const labels = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
 
+  // Correção 4: só abre com a loja e os números dos filtros prontos (se uma
+  // consulta falhar, mostra a tela com o que tiver em vez de travar aqui).
+  const isLoadingScreen =
+    isLoadingUser ||
+    (enabled &&
+      [employeeQuery, ...Object.values(countQueries)].some((q) => q.isPending && !q.isError));
+
   const openPlate = (label: Label) => {
     if (!label.vehicleLicensePlate) return;
     router.push({
@@ -76,6 +99,10 @@ export default function StoreLabelsScreen() {
       params: { licensePlate: label.vehicleLicensePlate },
     });
   };
+
+  if (isLoadingScreen) {
+    return <LoadingState message="Carregando etiquetas..." />;
+  }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 20 }]}>

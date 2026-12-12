@@ -30,7 +30,8 @@ import {
   useUploadEmployeeProfilePhoto,
 } from "@/src/api/hooks/useEmployee";
 import { useLabelsCount } from "@/src/api/hooks/useLabels";
-import { monthStart } from "@/src/utils/periods";
+import { monthLabelsFilter } from "@/src/utils/periods";
+import { LoadingState } from "@/components/ui/LoadingState";
 
 // Ajuda e suporte saiu do app (ajuste 7.4): o suporte fica na Web Loja.
 const SETTINGS = [
@@ -58,20 +59,24 @@ export default function ProfileScreen() {
   const [fadeAnim] = useState(new Animated.Value(0));
   const [username, setUsername] = useState("Usuário");
   const [employeeId, setEmployeeId] = useState("");
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [profileImageUri, setProfileImageUri] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { mutateAsync: uploadProfilePhoto, isPending: isUploadingPhoto } =
     useUploadEmployeeProfilePhoto();
-  const { data: employee } = useEmployeeById(employeeId);
-  const { data: monthCount } = useLabelsCount(
-    { EmployeeId: employeeId, DateFrom: monthStart() },
-    !!employeeId,
-  );
-  const { data: totalCount } = useLabelsCount({ EmployeeId: employeeId }, !!employeeId);
+  const employeeQuery = useEmployeeById(employeeId);
+  const employee = employeeQuery.data;
+  // Correção 3: mesmo filtro (e mesmo cache) do "Mês" do Histórico (P08).
+  const monthQuery = useLabelsCount(monthLabelsFilter(employeeId), !!employeeId);
+  const totalQuery = useLabelsCount({ EmployeeId: employeeId }, !!employeeId);
+  const monthCount = monthQuery.data;
+  const totalCount = totalQuery.data;
 
   useEffect(() => {
-    authStorage.getUsername().then((stored) => stored && setUsername(stored));
-    authStorage.getUserId().then((stored) => stored && setEmployeeId(stored));
+    Promise.all([
+      authStorage.getUsername().then((stored) => stored && setUsername(stored)),
+      authStorage.getUserId().then((stored) => stored && setEmployeeId(stored)),
+    ]).finally(() => setIsLoadingUser(false));
   }, []);
 
   const handleLogoutPress = () => {
@@ -170,6 +175,16 @@ export default function ProfileScreen() {
   const displayName = employee?.name ?? username;
   const initial = displayName.trim().charAt(0).toUpperCase() || "?";
   const storeName = employee?.companyName ?? "—";
+
+  // Correção 4: só abre o perfil com nome, loja e contadores prontos (se uma
+  // consulta falhar, mostra a tela com o que tiver em vez de travar aqui).
+  const isLoadingProfile =
+    isLoadingUser ||
+    (!!employeeId &&
+      [employeeQuery, monthQuery, totalQuery].some((q) => q.isPending && !q.isError));
+  if (isLoadingProfile) {
+    return <LoadingState message="Carregando perfil..." />;
+  }
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
