@@ -13,6 +13,10 @@ set -euo pipefail
 
 BRANCH="api-test"
 PROFILE="${1:-preview}"
+case "$PROFILE" in
+  preview|production) ;;
+  *) echo "Uso: npm run build:apk [-- preview|production]"; exit 1 ;;
+esac
 
 cd "$(git rev-parse --show-toplevel)"
 
