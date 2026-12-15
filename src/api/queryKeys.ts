@@ -1,14 +1,18 @@
 export const queryKeys = {
   employees: {
     detail: (id: string) => ["employees", id] as const,
+    photo: (id: string) => ["employees", id, "photo"] as const,
   },
   customers: {
+    all: ["customers"] as const,
     detail: (id: string) => ["customers", id] as const,
   },
   vehicles: {
+    all: ["vehicles"] as const,
     byPlate: (plate: string) => ["vehicles", "plate", plate] as const,
   },
   labels: {
+    all: ["labels"] as const,
     list: (filter: object) => ["labels", "list", filter] as const,
     count: (filter: object) => ["labels", "count", filter] as const,
     byVehicle: (vehicleId: string) => ["labels", "vehicle", vehicleId] as const,

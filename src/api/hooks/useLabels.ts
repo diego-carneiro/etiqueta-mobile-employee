@@ -48,8 +48,7 @@ export const useLabelsByVehicleId = (vehicleId: string) =>
   });
 
 export interface CreateLabelVariables {
-  /** Vazio quando a placa ainda não tem cadastro (P06). */
-  vehicleId?: string;
+  vehicleId: string;
   licensePlate: string;
   params: CreateLabelParams;
 }
@@ -58,13 +57,14 @@ export const useCreateLabel = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ vehicleId, licensePlate, params }: CreateLabelVariables) =>
-      createLabel({ vehicleId, licensePlate }, params),
+    mutationFn: ({ vehicleId, params }: CreateLabelVariables) =>
+      createLabel(vehicleId, params),
     // Devolve a promise: o mutateAsync só resolve depois que o carro (P03) e
     // as listas já foram recarregados, então "Ver este carro" abre atualizado.
     onSuccess: (_data, variables) =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["labels"] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.labels.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.customers.all }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.vehicles.byPlate(normalizePlate(variables.licensePlate)),
         }),

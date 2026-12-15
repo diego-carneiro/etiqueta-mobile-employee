@@ -1,26 +1,25 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
+  ApprovalStatus,
   approveVehicle,
   getVehicleByLicensePlate,
-  type ApproveVehicleParams,
+  type Vehicle,
 } from "../services/vehiclesService";
+import { approveCustomer, getCustomerById } from "../services/customerService";
 import { queryKeys } from "../queryKeys";
 
 export const normalizePlate = (value: string) =>
   value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 7);
 
-/** 404 = placa sem cadastro: não adianta tentar de novo. */
+/** 404 = placa sem cadastro. */
 export const isNotFoundError = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 404;
 
-const retryUnlessNotFound = (failureCount: number, error: unknown) =>
-  !isNotFoundError(error) && failureCount < 2;
-
+// O retry padrão (queryClient) já não repete 4xx, então 404 falha na hora.
 export const vehicleByPlateQuery = (plate: string) => ({
   queryKey: queryKeys.vehicles.byPlate(plate),
   queryFn: () => getVehicleByLicensePlate(plate),
-  retry: retryUnlessNotFound,
 });
 
 export const useVehicleByLicensePlate = (
@@ -43,27 +42,31 @@ export const useVehiclesByPlates = (plates: string[]) =>
     })),
   });
 
-export const useApproveVehicle = () => {
+/**
+ * P07 Aprovar cliente: aprova o carro e, se o cadastro do cliente também
+ * estiver pendente, o cliente. Depois recarrega o carro pela placa.
+ */
+export const useApproveRegistration = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      vehicleId,
-      params,
-    }: {
-      vehicleId: string;
-      previousPlate: string;
-      params: ApproveVehicleParams;
-    }) => approveVehicle(vehicleId, params),
-    onSuccess: (vehicle, variables) => {
-      queryClient.removeQueries({
-        queryKey: queryKeys.vehicles.byPlate(variables.previousPlate),
+    mutationFn: async (vehicle: Vehicle) => {
+      await approveVehicle(vehicle.id);
+      const customer = await queryClient.fetchQuery({
+        queryKey: queryKeys.customers.detail(vehicle.customerId),
+        queryFn: () => getCustomerById(vehicle.customerId),
       });
-      queryClient.setQueryData(
-        queryKeys.vehicles.byPlate(vehicle.licensePlate),
-        vehicle,
-      );
-      queryClient.invalidateQueries({ queryKey: ["customers"] });
-      queryClient.invalidateQueries({ queryKey: ["labels"] });
+      if (customer.approvalStatus === ApprovalStatus.WaitingApproval) {
+        await approveCustomer(vehicle.customerId);
+      }
     },
+    onSuccess: (_data, vehicle) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.vehicles.byPlate(normalizePlate(vehicle.licensePlate)),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.customers.detail(vehicle.customerId),
+        }),
+      ]),
   });
 };

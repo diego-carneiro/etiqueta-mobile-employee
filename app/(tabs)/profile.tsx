@@ -13,7 +13,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LogOut, AlertCircle } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
 import { Colors, Spacing, BorderRadius, Fonts } from "@/src/constants/Styles";
 import { Button } from "@/components/ui/Button";
 import { InlineNotice } from "@/components/ui/Brand";
@@ -25,8 +24,11 @@ import {
   StoreIcon,
 } from "@/components/ui/Icons";
 import { authStorage } from "@/src/api/authStorage";
+import { getApiErrorMessage } from "@/src/api/errors";
+import { endSession } from "@/src/api/session";
 import {
   useEmployeeById,
+  useEmployeePhotoSource,
   useUploadEmployeeProfilePhoto,
 } from "@/src/api/hooks/useEmployee";
 import { useLabelsCount } from "@/src/api/hooks/useLabels";
@@ -53,7 +55,6 @@ const SETTINGS = [
 
 /** P09 Perfil. */
 export default function ProfileScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
@@ -66,6 +67,7 @@ export default function ProfileScreen() {
     useUploadEmployeeProfilePhoto();
   const employeeQuery = useEmployeeById(employeeId);
   const employee = employeeQuery.data;
+  const photoSource = useEmployeePhotoSource(employeeId, employee?.hasProfilePhoto);
   // Correção 3: mesmo filtro (e mesmo cache) do "Mês" do Histórico (P08).
   const monthQuery = useLabelsCount(monthLabelsFilter(employeeId), !!employeeId);
   const totalQuery = useLabelsCount({ EmployeeId: employeeId }, !!employeeId);
@@ -98,16 +100,12 @@ export default function ProfileScreen() {
     });
   };
 
-  const handleConfirmLogout = async () => {
-    try {
-      await authStorage.clear();
-      handleCloseModal();
-      setTimeout(() => {
-        router.replace("/(auth)/login");
-      }, 200);
-    } catch (error) {
-      console.error("Erro ao fazer logout:", error);
-    }
+  // Limpa token e cache; o layout raiz leva de volta ao login.
+  const handleConfirmLogout = () => {
+    handleCloseModal();
+    setTimeout(() => {
+      endSession();
+    }, 200);
   };
 
   const handlePickProfileImage = async () => {
@@ -121,7 +119,6 @@ export default function ProfileScreen() {
     }
 
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    console.log("[ProfilePhoto] permissionResult:", permissionResult);
     if (!permissionResult.granted) {
       Alert.alert("Permissão necessária", "Permita o acesso à galeria para escolher uma foto.");
       return;
@@ -135,40 +132,26 @@ export default function ProfileScreen() {
     });
 
     if (result.canceled || !result.assets?.length) {
-      console.log("[ProfilePhoto] seleção cancelada pelo usuário");
       return;
     }
 
     const asset = result.assets[0];
-    console.log("[ProfilePhoto] asset selecionado:", {
-      uri: asset.uri,
-      fileName: asset.fileName,
-      mimeType: asset.mimeType,
-      fileSize: asset.fileSize,
-      width: asset.width,
-      height: asset.height,
-    });
-
+    const previousUri = profileImageUri;
+    // Mostra a foto nova na hora; volta a anterior se o envio falhar.
+    setProfileImageUri(asset.uri);
     try {
-      setProfileImageUri(asset.uri);
-
-      const payload = {
+      await uploadProfilePhoto({
         employeeId,
         imageUri: asset.uri,
         fileName: asset.fileName ?? `profile-${Date.now()}.jpg`,
         mimeType: asset.mimeType ?? "image/jpeg",
-      };
-      console.log("[ProfilePhoto] enviando upload com payload:", payload);
-
-      const uploadResponse = await uploadProfilePhoto(payload);
-      console.log("[ProfilePhoto] upload sucesso:", uploadResponse);
-    } catch (error: any) {
-      console.log("[ProfilePhoto] upload erro (raw):", error);
-      console.log("[ProfilePhoto] upload erro response:", error?.response?.data);
-      console.log("[ProfilePhoto] upload erro status:", error?.response?.status);
-      const message =
-        error?.response?.data?.message ?? "Não foi possível enviar a foto de perfil.";
-      Alert.alert("Erro no envio", message);
+      });
+    } catch (error) {
+      setProfileImageUri(previousUri);
+      Alert.alert(
+        "Erro no envio",
+        getApiErrorMessage(error, "Não foi possível enviar a foto de perfil."),
+      );
     }
   };
 
@@ -201,8 +184,11 @@ export default function ProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Trocar foto"
           >
-            {profileImageUri ? (
-              <Image source={{ uri: profileImageUri }} style={styles.avatarImage} />
+            {profileImageUri || photoSource ? (
+              <Image
+                source={profileImageUri ? { uri: profileImageUri } : photoSource!}
+                style={styles.avatarImage}
+              />
             ) : (
               <Text style={styles.avatarInitial}>{initial}</Text>
             )}

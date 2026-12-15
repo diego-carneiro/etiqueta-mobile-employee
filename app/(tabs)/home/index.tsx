@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { authStorage } from "@/src/api/authStorage";
+import { getApiErrorMessage } from "@/src/api/errors";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 import { useLabelsCount, useRecentPlates } from "@/src/api/hooks/useLabels";
 import {
@@ -20,10 +21,9 @@ import {
   useVehiclesByPlates,
   vehicleByPlateQuery,
 } from "@/src/api/hooks/useVehicles";
-import type { Vehicle } from "@/src/api/services/vehiclesService";
+import { ApprovalStatus, type Vehicle } from "@/src/api/services/vehiclesService";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
-import { MOCK_MODE, MOCK_SEARCH_PLATE } from "@/src/mock/config";
 import { firstName, formatVehicleName } from "@/src/utils/format";
 import { getNextChange } from "@/src/utils/nextChange";
 import { todayStart } from "@/src/utils/periods";
@@ -47,7 +47,7 @@ export default function SearchPlateScreen() {
 
   const [employeeId, setEmployeeId] = useState("");
   const [username, setUsername] = useState("");
-  const [plateInput, setPlateInput] = useState(MOCK_MODE ? MOCK_SEARCH_PLATE : "");
+  const [plateInput, setPlateInput] = useState("");
   const [searchingPlate, setSearchingPlate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -82,12 +82,15 @@ export default function SearchPlateScreen() {
         if (isNotFoundError(error)) {
           router.push({ pathname: "/home/not-found", params: { licensePlate: plate } });
         } else {
-          Alert.alert("Erro na busca", "Não foi possível buscar a placa. Tente de novo.");
+          Alert.alert(
+            "Erro na busca",
+            getApiErrorMessage(error, "Não foi possível buscar a placa. Tente de novo."),
+          );
         }
         return;
       }
 
-      if (vehicle.approvalStatus === 0) {
+      if (vehicle.approvalStatus === ApprovalStatus.WaitingApproval) {
         router.push({ pathname: "/home/approve", params: { licensePlate: plate } });
       } else {
         router.push({ pathname: "/home/customer-info", params: { licensePlate: plate } });
@@ -201,7 +204,7 @@ function RecentRow({
         {carName}
       </Text>
       {vehicle &&
-        (vehicle.approvalStatus === 0 ? (
+        (vehicle.approvalStatus === ApprovalStatus.WaitingApproval ? (
           <View style={styles.pendingPill}>
             <Text style={styles.pendingText}>PENDENTE</Text>
           </View>

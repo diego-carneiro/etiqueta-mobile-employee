@@ -28,6 +28,7 @@ import {
   useBrands,
   useCompositions,
   useNextChangePolicies,
+  usePackageTypes,
   useViscosities,
 } from "@/src/api/hooks/useCatalogs";
 import { useCreateLabel } from "@/src/api/hooks/useLabels";
@@ -38,10 +39,8 @@ import {
   formatVehicleName,
   itemsSentence,
   oilSentence,
-  PACKAGE_OPTIONS,
 } from "@/src/utils/format";
 import { sortLabelsNewestFirst } from "@/src/utils/nextChange";
-import { MOCK_LABEL_FORM, MOCK_MODE } from "@/src/mock/config";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, ChoiceGroup } from "@/components/ui/Choice";
 import { LoadingState } from "@/components/ui/LoadingState";
@@ -123,46 +122,26 @@ export default function NewLabelScreen() {
     data: vehicle,
     error: vehicleError,
     isLoading: isLoadingVehicle,
+    refetch: refetchVehicle,
   } = useVehicleByLicensePlate(licensePlate);
-  const isUnregistered = isNotFoundError(vehicleError);
   const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
   const lastLabel = useMemo(() => sortLabelsNewestFirst(vehicle?.labels)[0], [vehicle]);
 
   const { handleSubmit, watch, setValue, formState } = useForm<FormInput, any, FormValues>({
     resolver: zodResolver(formSchema),
-    // Modo mock: já vem preenchido como no canvas, para salvar direto.
-    defaultValues: MOCK_MODE
-      ? {
-          mileage: 0,
-          brand: MOCK_LABEL_FORM.brand,
-          composition: MOCK_LABEL_FORM.composition,
-          viscosity: MOCK_LABEL_FORM.viscosity,
-          customViscosity: "",
-          packageType: MOCK_LABEL_FORM.packageType,
-          selectedTypes: MOCK_LABEL_FORM.selectedTypes,
-        }
-      : {
-          mileage: 0,
-          brand: "",
-          composition: "",
-          viscosity: "",
-          customViscosity: "",
-          packageType: "",
-          selectedTypes: [],
-        },
+    defaultValues: {
+      mileage: 0,
+      brand: "",
+      composition: "",
+      viscosity: "",
+      customViscosity: "",
+      packageType: "",
+      selectedTypes: [],
+    },
   });
   const { errors, isSubmitted } = formState;
   const validate = { shouldValidate: isSubmitted };
-
-  // Modo mock: km atual = km da última troca + uma troca (48.600 -> 58.200).
-  useEffect(() => {
-    if (!MOCK_MODE || (!vehicle && !isUnregistered)) return;
-    if (Number(watch("mileage")) > 0) return;
-    const base = lastLabel?.mileage ?? vehicle?.currentMileage ?? 25_400;
-    setValue("mileage", base + MOCK_LABEL_FORM.mileageIncrement);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vehicle, isUnregistered]);
 
   const mileage = Number(watch("mileage")) || 0;
   const brand = watch("brand");
@@ -175,6 +154,7 @@ export default function NewLabelScreen() {
   const { data: brands, isLoading: isLoadingBrands } = useBrands();
   const { data: compositions } = useCompositions(brand || undefined);
   const { data: viscosities } = useViscosities(composition || undefined);
+  const { data: packageTypes } = usePackageTypes();
 
   const viscosityOptions = useMemo(
     () => [...(viscosities ?? []).map((v) => v.name), OTHER_VISCOSITY],
@@ -211,9 +191,15 @@ export default function NewLabelScreen() {
   const [isKmFocused, setIsKmFocused] = useState(false);
 
   // Regras de km, mostradas embaixo de cada campo e que bloqueiam o salvar.
+  // O backend recusa km menor que o atual do carro ou o da última avaliação.
+  const minMileage = Math.max(
+    lastLabel?.mileage ?? 0,
+    vehicle?.currentMileage ?? 0,
+    vehicle?.lastEvaluationMileage ?? 0,
+  );
   const mileageError =
-    lastLabel && mileage > 0 && mileage < lastLabel.mileage
-      ? `O km atual não pode ser menor que o da última troca (${formatKm(lastLabel.mileage)}).`
+    minMileage > 0 && mileage > 0 && mileage < minMileage
+      ? `O km atual não pode ser menor que o último registrado (${formatKm(minMileage)}).`
       : undefined;
   const nextKmError =
     isEditingDeadline && customNextKm > 0 && customNextKm <= mileage
@@ -241,8 +227,12 @@ export default function NewLabelScreen() {
       Alert.alert("Erro ao salvar", "Não foi possível identificar a sua loja. Saia e entre de novo.");
       return;
     }
+    if (!vehicle) {
+      Alert.alert("Placa sem cadastro", "A etiqueta só pode ser registrada em carros cadastrados.");
+      return;
+    }
     // As mensagens já aparecem embaixo dos campos; aqui só não deixa salvar.
-    if (lastLabel && values.mileage < lastLabel.mileage) return;
+    if (values.mileage < minMileage) return;
     const overrideKm = isEditingDeadline && customNextKm > 0 ? customNextKm : undefined;
     if (overrideKm !== undefined && overrideKm <= values.mileage) return;
 
@@ -252,7 +242,7 @@ export default function NewLabelScreen() {
 
     try {
       await createLabel({
-        vehicleId: vehicle?.id,
+        vehicleId: vehicle.id,
         licensePlate,
         params: {
           companyId: employee.companyId,
@@ -282,7 +272,7 @@ export default function NewLabelScreen() {
         params: {
           licensePlate,
           customerName: firstName(customer?.name),
-          registered: vehicle ? "1" : "0",
+          registered: "1",
           oil: oilSentence({
             brand: values.brand,
             viscosity: finalViscosity,
@@ -293,11 +283,7 @@ export default function NewLabelScreen() {
           next: [nextKm ? formatKm(nextKm) : null, nextDate].filter(Boolean).join(" ou "),
         },
       });
-    } catch (error: any) {
-      console.log("[Label] erro ao salvar:", {
-        status: error?.response?.status,
-        data: error?.response?.data,
-      });
+    } catch (error) {
       Alert.alert("Erro ao salvar", getApiErrorMessage(error, "Não foi possível salvar a etiqueta."));
     }
   };
@@ -306,9 +292,20 @@ export default function NewLabelScreen() {
     return <LoadingState message="Carregando..." />;
   }
 
-  const subtitle = vehicle
-    ? [formatVehicleName(vehicle), customer?.name].filter(Boolean).join(" · ")
-    : "Placa sem cadastro";
+  if (!vehicle) {
+    return (
+      <LoadingState
+        message={
+          isNotFoundError(vehicleError)
+            ? "Placa sem cadastro: a etiqueta só pode ser registrada em carros cadastrados."
+            : getApiErrorMessage(vehicleError, "Não foi possível carregar a placa.")
+        }
+        onRetry={() => (isNotFoundError(vehicleError) ? router.back() : refetchVehicle())}
+      />
+    );
+  }
+
+  const subtitle = [formatVehicleName(vehicle), customer?.name].filter(Boolean).join(" · ");
 
   return (
     <SafeScreen>
@@ -417,7 +414,7 @@ export default function NewLabelScreen() {
 
           <Text style={styles.fieldLabel}>Embalagem</Text>
           <ChoiceGroup
-            options={[...PACKAGE_OPTIONS]}
+            options={(packageTypes ?? []).map((p) => p.name)}
             value={packageType}
             onChange={(value) => setValue("packageType", value, validate)}
           />

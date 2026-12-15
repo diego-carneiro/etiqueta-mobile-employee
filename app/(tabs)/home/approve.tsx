@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import {
   Alert,
@@ -14,79 +14,50 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
-import {
-  normalizePlate,
-  useApproveVehicle,
-  useVehicleByLicensePlate,
-} from "@/src/api/hooks/useVehicles";
-import { maskCpf } from "@/src/utils/format";
+import { useApproveRegistration, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import { Button } from "@/components/ui/Button";
 import { CheckMarkIcon, LockIcon } from "@/components/ui/Icons";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { PlateHeader } from "@/components/ui/PlateHeader";
 
-const PLATE_PATTERN = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
-
-/** P07 Aprovar cliente: placa com cadastro pendente. */
+/**
+ * P07 Aprovar cliente: placa com cadastro pendente. O funcionário confere os
+ * dados e aprova; quem corrige o carro é o próprio cliente no app dele (o
+ * backend só deixa Cliente/Admin editar o veículo).
+ */
 export default function ApproveCustomerScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
-  const { data: vehicle, isLoading } = useVehicleByLicensePlate(licensePlate);
+  const { data: vehicle, isLoading, error, refetch } = useVehicleByLicensePlate(licensePlate);
   const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
-  const { mutateAsync: approve, isPending } = useApproveVehicle();
-
-  const [plate, setPlate] = useState(licensePlate);
-  const [brand, setBrand] = useState("");
-  const [model, setModel] = useState("");
-  const [year, setYear] = useState("");
-
-  useEffect(() => {
-    if (!vehicle) return;
-    setPlate(vehicle.licensePlate);
-    setBrand(vehicle.brand ?? "");
-    setModel(vehicle.model ?? "");
-    setYear(vehicle.year ? String(vehicle.year) : "");
-  }, [vehicle]);
+  const { mutateAsync: approve, isPending } = useApproveRegistration();
 
   const handleApprove = async () => {
     if (!vehicle) return;
-    const yearNumber = Number(year);
-    const maxYear = new Date().getFullYear() + 1;
-    const problems = [
-      !PLATE_PATTERN.test(plate) && "Placa nos formatos ABC1234 ou ABC1D23",
-      !brand.trim() && "Fabricante",
-      !model.trim() && "Modelo",
-      !(yearNumber >= 1950 && yearNumber <= maxYear) && `Ano entre 1950 e ${maxYear}`,
-    ].filter((p): p is string => !!p);
-    if (problems.length > 0) {
-      Alert.alert("Confira o carro", problems.map((p) => `• ${p}`).join("\n"));
-      return;
-    }
-
     try {
-      const approved = await approve({
-        vehicleId: vehicle.id,
-        previousPlate: vehicle.licensePlate,
-        params: {
-          licensePlate: plate,
-          brand: brand.trim(),
-          model: model.trim(),
-          year: yearNumber,
-        },
-      });
+      await approve(vehicle);
       router.replace({
         pathname: "/home/customer-info",
-        params: { licensePlate: approved.licensePlate },
+        params: { licensePlate: vehicle.licensePlate },
       });
-    } catch (error) {
+    } catch (approveError) {
       Alert.alert(
         "Não foi possível aprovar",
-        getApiErrorMessage(error, "Tente de novo em instantes."),
+        getApiErrorMessage(approveError, "Tente de novo em instantes."),
       );
     }
   };
+
+  if (error && !vehicle) {
+    return (
+      <LoadingState
+        message={getApiErrorMessage(error, "Não foi possível carregar o cadastro.")}
+        onRetry={() => refetch()}
+      />
+    );
+  }
 
   if (isLoading || !vehicle) {
     return <LoadingState message="Carregando cadastro..." />;
@@ -94,7 +65,7 @@ export default function ApproveCustomerScreen() {
 
   const customerRows = [
     { label: "Nome", value: customer?.name ?? "…" },
-    { label: "CPF", value: maskCpf(customer?.cpf) },
+    { label: "E-mail", value: customer?.email || "—" },
     { label: "Celular", value: customer?.phoneNumber || "—" },
     {
       label: "Cidade",
@@ -102,6 +73,13 @@ export default function ApproveCustomerScreen() {
         ? [customer.address.city, customer.address.state].filter(Boolean).join(" · ")
         : "—",
     },
+  ];
+
+  const carRows = [
+    { label: "Placa", value: vehicle.licensePlate },
+    { label: "Fabricante", value: vehicle.brand || "—" },
+    { label: "Modelo", value: vehicle.model || "—" },
+    { label: "Ano", value: vehicle.year ? String(vehicle.year) : "—" },
   ];
 
   return (
@@ -140,32 +118,22 @@ export default function ApproveCustomerScreen() {
             ))}
           </View>
 
-          <View style={[styles.card, styles.carCard]}>
-            <View style={[styles.cardTitleRow, styles.spaceBetween]}>
+          <View style={[styles.card, styles.customerCard]}>
+            <View style={styles.cardTitleRow}>
               <Text style={[styles.cardTitle, { color: Colors.primary }]}>CARRO</Text>
-              <Text style={styles.cardNote}>pode corrigir</Text>
+              <View style={styles.readOnly}>
+                <LockIcon size={14} color={Colors.textSecondary} strokeWidth={2.4} />
+                <Text style={styles.cardNote}>o cliente corrige no app</Text>
+              </View>
             </View>
-            <Field
-              label="Placa"
-              value={plate}
-              onChangeText={(text) => setPlate(normalizePlate(text))}
-              autoCapitalize="characters"
-              maxLength={7}
-              inputStyle={styles.plateInput}
-            />
-            <View style={styles.twoColumns}>
-              <Field label="Fabricante" value={brand} onChangeText={setBrand} />
-              <Field label="Modelo" value={model} onChangeText={setModel} />
-            </View>
-            <View style={styles.halfWidth}>
-              <Field
-                label="Ano"
-                value={year}
-                onChangeText={(text) => setYear(text.replace(/\D/g, "").slice(0, 4))}
-                keyboardType="number-pad"
-                maxLength={4}
-              />
-            </View>
+            {carRows.map((row) => (
+              <View key={row.label} style={styles.infoRow}>
+                <Text style={styles.infoLabel}>{row.label}</Text>
+                <Text style={[styles.infoValue, row.label === "Placa" && styles.plateValue]}>
+                  {row.value}
+                </Text>
+              </View>
+            ))}
           </View>
 
           <Button
@@ -178,31 +146,6 @@ export default function ApproveCustomerScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeScreen>
-  );
-}
-
-function Field({
-  label,
-  inputStyle,
-  ...inputProps
-}: React.ComponentProps<typeof TextInput> & {
-  label: string;
-  inputStyle?: React.ComponentProps<typeof TextInput>["style"];
-}) {
-  const id = `approve-${label}`;
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel} nativeID={id}>
-        {label}
-      </Text>
-      <TextInput
-        style={[styles.input, inputStyle]}
-        accessibilityLabelledBy={id}
-        autoCorrect={false}
-        placeholderTextColor={Colors.textLight}
-        {...inputProps}
-      />
-    </View>
   );
 }
 
@@ -329,7 +272,7 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     backgroundColor: Colors.cardBg,
   },
-  plateInput: {
+  plateValue: {
     fontFamily: Fonts.heading,
     letterSpacing: 1.9,
   },

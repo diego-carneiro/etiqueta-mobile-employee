@@ -6,6 +6,7 @@ import { Colors, Fonts } from "@/src/constants/Styles";
 import { getMaintenanceTypeLabel } from "@/src/constants/maintenanceTypes";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { getApiErrorMessage } from "@/src/api/errors";
 import {
   firstName,
   formatDate,
@@ -25,12 +26,20 @@ export default function PlateHistoryScreen() {
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
-  const { data: vehicle, isLoading } = useVehicleByLicensePlate(licensePlate);
+  const { data: vehicle, isLoading, error, refetch } = useVehicleByLicensePlate(licensePlate);
   const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
   const labels = useMemo(() => sortLabelsNewestFirst(vehicle?.labels), [vehicle]);
   const next = useMemo(() => getNextChange(labels), [labels]);
 
+  if (error && !vehicle) {
+    return (
+      <LoadingState
+        message={getApiErrorMessage(error, "Não foi possível carregar o histórico.")}
+        onRetry={() => refetch()}
+      />
+    );
+  }
   if (isLoading || !vehicle) {
     return <LoadingState message="Carregando histórico..." />;
   }

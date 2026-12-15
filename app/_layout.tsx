@@ -20,7 +20,8 @@ import {
 
 import { queryClient } from "../src/api/queryClient";
 import { authStorage } from "../src/api/authStorage";
-import { MockBadge } from "../src/mock/MockBadge";
+import { useAppFocusRefetch } from "../src/api/appFocus";
+import { endSession, onSessionEnded } from "../src/api/session";
 import Splash from "./Splash";
 
 SplashScreen.preventAutoHideAsync();
@@ -42,6 +43,13 @@ export default function RootLayout() {
   });
   // Se a fonte falhar, segue com a fonte do sistema em vez de travar no splash.
   const fontsReady = fontsLoaded || !!fontError;
+  useAppFocusRefetch();
+
+  // Sessão encerrada (401 da API ou "Sair"): volta para o login.
+  useEffect(
+    () => onSessionEnded(() => router.replace("/(auth)/login")),
+    [router],
+  );
 
   useEffect(() => {
     async function prepare() {
@@ -62,7 +70,11 @@ export default function RootLayout() {
 
     async function syncAuthWithRoute() {
       try {
-        const token = await authStorage.getToken();
+        // Token vencido (sessionTimeout do login) conta como deslogado.
+        const token = await authStorage.getValidToken();
+        if (!token && (await authStorage.getToken())) {
+          await endSession();
+        }
         const isAuthenticated = !!token;
         const inAuthGroup = segments[0] === "(auth)";
 
@@ -101,7 +113,6 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
-        <MockBadge />
       </QueryClientProvider>
     </View>
   );

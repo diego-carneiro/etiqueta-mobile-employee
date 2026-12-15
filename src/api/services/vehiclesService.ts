@@ -1,13 +1,23 @@
 import api from "../axios";
 import type { Label } from "./labelsService";
 
+/** ApprovalStatusEnum: 0 aguardando, 1 aprovado, 2 recusado. */
+export const ApprovalStatus = {
+  WaitingApproval: 0,
+  Approved: 1,
+  Rejected: 2,
+} as const;
+
 export interface Vehicle {
   id: string;
   customerId: string;
   licensePlate: string;
-  brand: string;
-  model: string;
+  brand: string | null;
+  model: string | null;
   year: number;
+  color: string | null;
+  fuelType: number | null;
+  fuelTypeDescription: string | null;
   currentMileage: number | null;
   approvalStatus: number;
   approvalStatusDescription: string;
@@ -31,23 +41,10 @@ export const getVehicleByLicensePlate = async (
   return response.data;
 };
 
-export interface ApproveVehicleParams {
-  licensePlate: string;
-  brand: string;
-  model: string;
-  year: number;
-}
-
 /**
- * P07 Aprovar cliente: a loja confere o cliente, corrige o carro se preciso e
- * aprova o cadastro pendente (approvalStatus 0 -> 1).
- * PENDENTE BACKEND: rota ainda não existe no swagger; o mock responde em
- * PATCH /vehicles/{vehicleId}/approve com o veículo atualizado.
+ * P07 Aprovar cliente: POST /vehicles/{vehicleId}/approve (204, sem corpo).
+ * Já aprovado também responde 204; recusado só o Admin aprova (403).
  */
-export const approveVehicle = async (
-  vehicleId: string,
-  params: ApproveVehicleParams,
-): Promise<Vehicle> => {
-  const response = await api.patch(`/vehicles/${vehicleId}/approve`, params);
-  return response.data;
+export const approveVehicle = async (vehicleId: string): Promise<void> => {
+  await api.post(`/vehicles/${vehicleId}/approve`);
 };

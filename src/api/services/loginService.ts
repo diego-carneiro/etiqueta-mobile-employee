@@ -7,9 +7,10 @@ export type EmployeeLoginParams = {
 
 export type EmployeeLoginResponse = {
   id: string;
-  username: string;
-  email: string;
-  token: string;
+  username: string | null;
+  email: string | null;
+  token: string | null;
+  /** Duração da sessão, sempre em minutos. */
   sessionTimeout: number;
 };
 

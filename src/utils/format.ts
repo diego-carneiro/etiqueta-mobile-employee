@@ -57,8 +57,16 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 type ItemLike = Pick<LabelItem, "providedServiceId" | "viscosity" | "composition">;
 
-const FILTERS: Record<number, string> = { 2: "óleo", 3: "ar", 4: "combustível", 5: "cabine" };
-const OTHERS: Record<number, string> = { 6: "óleo do câmbio", 7: "arrefecimento", 8: "óleo de freio" };
+// Chaves = MaintenanceItemTypeEnum (ver src/constants/maintenanceTypes.ts).
+const FILTERS: Record<number, string> = { 2: "óleo", 7: "ar", 8: "combustível", 9: "cabine" };
+const OTHERS: Record<number, string> = {
+  3: "óleo do câmbio",
+  4: "fluido de direção",
+  5: "fluido de freio",
+  6: "arrefecimento",
+  10: "óleo do diferencial",
+  11: "óleo da caixa de transferência",
+};
 
 /**
  * Resumo do serviço numa linha (P03 e P08):
@@ -120,16 +128,9 @@ export const oilSentence = (oil: {
 }) =>
   [oil.brand, oil.viscosity, oil.composition?.toLowerCase()].filter(Boolean).join(" ") || "—";
 
-/**
- * Embalagens aceitas (ajuste 6.4): só Litro e Granel. Etiquetas antigas com
- * "Frasco lacrado" ou "Galão" não mostram a embalagem.
- */
-export const PACKAGE_OPTIONS = ["Litro", "Granel"] as const;
-
+/** Embalagem como veio do backend (catálogo GET /maintenanceItems/types). */
 export const visiblePackage = (packageType: string | null | undefined) =>
-  PACKAGE_OPTIONS.find(
-    (option) => option.toLowerCase() === packageType?.trim().toLowerCase(),
-  ) ?? null;
+  packageType?.trim() || null;
 
 /** Chips do óleo (P03 e P10): marca · viscosidade · composição · embalagem. */
 export const oilChips = (

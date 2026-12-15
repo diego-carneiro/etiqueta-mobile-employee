@@ -19,21 +19,16 @@ export interface CustomerAddress {
 
 export interface Customer {
   id: string;
-  name: string;
-  email: string;
-  phoneNumber: string;
-  /**
-   * CPF do cliente, mostrado mascarado no P07 (Aprovar cliente).
-   * PENDENTE BACKEND: confirmar o nome do campo no GET /customers/{id}.
-   */
-  cpf?: string | null;
+  name: string | null;
+  email: string | null;
+  phoneNumber: string | null;
   isActive: boolean;
   approvalStatus: number;
   approvalStatusDescription: string;
   hasProfilePhoto: boolean;
-  lastCompany: CustomerLastCompany;
-  vehicles: Vehicle[];
-  address: CustomerAddress;
+  lastCompany: CustomerLastCompany | null;
+  vehicles: Vehicle[] | null;
+  address: CustomerAddress | null;
 }
 
 export const getCustomerById = async (
@@ -44,5 +39,18 @@ export const getCustomerById = async (
     params: { getOnlyMainVehicle },
   });
 
+  return response.data;
+};
+
+export interface ApproveCustomerResponse {
+  alreadyApproved: boolean;
+  message: string;
+}
+
+/** Aprova o cadastro do cliente (sempre 200, mesmo se já estava aprovado). */
+export const approveCustomer = async (
+  customerId: string,
+): Promise<ApproveCustomerResponse> => {
+  const response = await api.post(`/customers/${customerId}/approve`);
   return response.data;
 };

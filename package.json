@@ -6,7 +6,10 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit",
+    "build:apk": "bash scripts/build-apk.sh preview",
+    "build:apk:prod": "bash scripts/build-apk.sh production"
   },
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.3",

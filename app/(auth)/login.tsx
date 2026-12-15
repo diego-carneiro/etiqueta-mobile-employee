@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/brand/Logo";
 import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
-import { MOCK_LOGIN, MOCK_MODE } from "@/src/mock/config";
+import { isAxiosError } from "axios";
 import { useRouter } from "expo-router";
 import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
 
@@ -25,8 +25,8 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   useLightStatusBar();
-  const [email, setEmail] = useState(MOCK_MODE ? MOCK_LOGIN.email : "");
-  const [password, setPassword] = useState(MOCK_MODE ? MOCK_LOGIN.password : "");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showForgotNotice, setShowForgotNotice] = useState(false);
   const { mutateAsync: login, isPending: isLoading } = useEmployeeLogin();
 
@@ -38,17 +38,20 @@ export default function LoginScreen() {
 
     try {
       await login({
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         password,
       });
       // Pede para salvar a senha agora, e não mais tarde (ex.: ao trocar a
       // foto do Perfil). Ver modules/autofill-commit.
       await commitAutofill();
       router.replace("/(tabs)/home");
-    } catch (error: any) {
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      // E-mail inexistente ou funcionário inativo: 404; senha errada: 401.
+      // 400 traz o motivo (ex.: loja desativada).
       Alert.alert(
         "Erro no login",
-        error?.response?.status === 401
+        status === 401 || status === 404
           ? "E-mail ou senha incorretos."
           : getApiErrorMessage(error, "Não foi possível realizar login."),
       );

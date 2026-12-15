@@ -5,6 +5,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { isNotFoundError, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { getApiErrorMessage } from "@/src/api/errors";
+import { ApprovalStatus } from "@/src/api/services/vehiclesService";
 import { formatDate, formatKm, formatVehicleName, oilChips, serviceSummary } from "@/src/utils/format";
 import { getNextChange, sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { Button } from "@/components/ui/Button";
@@ -22,14 +24,14 @@ export default function PlateFoundScreen() {
   const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
-  const { data: vehicle, error, isLoading } = useVehicleByLicensePlate(licensePlate);
+  const { data: vehicle, error, isLoading, refetch } = useVehicleByLicensePlate(licensePlate);
   const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
   // Placa sem cadastro ou ainda pendente: abre a tela certa no lugar desta.
   useEffect(() => {
     if (isNotFoundError(error)) {
       router.replace({ pathname: "/home/not-found", params: { licensePlate } });
-    } else if (vehicle?.approvalStatus === 0) {
+    } else if (vehicle?.approvalStatus === ApprovalStatus.WaitingApproval) {
       router.replace({ pathname: "/home/approve", params: { licensePlate } });
     }
   }, [error, vehicle?.approvalStatus, licensePlate, router]);
@@ -42,12 +44,16 @@ export default function PlateFoundScreen() {
     return oilChips(items.find((item) => item.providedServiceId === 1) ?? items[0]);
   }, [labels]);
 
-  if (isLoading || !vehicle || vehicle.approvalStatus === 0) {
+  if (error && !vehicle && !isNotFoundError(error)) {
     return (
       <LoadingState
-        message={error && !isNotFoundError(error) ? "Não foi possível carregar a placa." : "Carregando placa..."}
+        message={getApiErrorMessage(error, "Não foi possível carregar a placa.")}
+        onRetry={() => refetch()}
       />
     );
+  }
+  if (isLoading || !vehicle || vehicle.approvalStatus === ApprovalStatus.WaitingApproval) {
+    return <LoadingState message="Carregando placa..." />;
   }
 
   return (

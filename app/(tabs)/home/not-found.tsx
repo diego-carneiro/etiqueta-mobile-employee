@@ -25,7 +25,7 @@ export default function PlateNotFoundScreen() {
   const inviteOnWhatsApp = async () => {
     const store = employee?.companyName ? ` na ${employee.companyName}` : "";
     const text =
-      `Olá! Registramos a troca de óleo do seu carro (placa ${licensePlate})${store}. ` +
+      `Olá! Queremos registrar a troca de óleo do seu carro (placa ${licensePlate})${store}. ` +
       "Baixe o app Etiqueta Digital e cadastre o seu carro para acompanhar a próxima troca.";
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     try {
@@ -51,26 +51,24 @@ export default function PlateNotFoundScreen() {
         <View style={styles.texts}>
           <Text style={styles.h1}>Placa ainda sem cadastro</Text>
           <Text style={styles.body}>
-            Nenhum motorista cadastrou este carro no app. Você pode registrar a troca agora e
-            convidar o dono.
+            Nenhum motorista cadastrou este carro no app. Convide o dono para se cadastrar e
+            registre a troca assim que o cadastro aparecer.
           </Text>
         </View>
 
         <View style={styles.actions}>
           <Button
-            title="Registrar a troca mesmo assim"
-            onPress={() =>
-              router.push({ pathname: "/home/vehicle/label", params: { licensePlate } })
-            }
-          />
-          <Button
             title="Convidar pelo WhatsApp"
-            variant="secondary"
-            icon={<WhatsAppIcon size={20} color={Colors.primary} />}
+            icon={<WhatsAppIcon size={20} color="#FFFFFF" />}
             onPress={inviteOnWhatsApp}
           />
+          <Button
+            title="Buscar outra placa"
+            variant="secondary"
+            onPress={() => router.back()}
+          />
           <Text style={styles.caption}>
-            A troca fica guardada na placa e aparece quando o motorista se cadastrar.
+            A etiqueta só pode ser registrada em carros já cadastrados no app.
           </Text>
         </View>
       </ScrollView>
