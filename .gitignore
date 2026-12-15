@@ -43,3 +43,6 @@ yarn-error.*
 # manuais e apresentações (não vão para o repositório nem para o EAS)
 *.pdf
 /docs
+
+# Documentos e referências de design: não versionar (somente código)
+assets/guide/
