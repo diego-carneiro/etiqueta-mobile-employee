@@ -15,6 +15,7 @@ import { Colors, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { useApproveRegistration, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { maskCpf } from "@/src/utils/format";
 import { Button } from "@/components/ui/Button";
 import { CheckMarkIcon, LockIcon } from "@/components/ui/Icons";
 import { LoadingState } from "@/components/ui/LoadingState";
@@ -65,7 +66,7 @@ export default function ApproveCustomerScreen() {
 
   const customerRows = [
     { label: "Nome", value: customer?.name ?? "…" },
-    { label: "E-mail", value: customer?.email || "—" },
+    { label: "CPF", value: maskCpf(customer?.taxId) },
     { label: "Celular", value: customer?.phoneNumber || "—" },
     {
       label: "Cidade",

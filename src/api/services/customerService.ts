@@ -22,6 +22,12 @@ export interface Customer {
   name: string | null;
   email: string | null;
   phoneNumber: string | null;
+  /**
+   * CPF do motorista (só dígitos). No backend o CPF se chama `taxId`; hoje o
+   * CustomerDTO do GET /customers/{id} ainda não o devolve, e a tela mostra
+   * "—" até ele vir.
+   */
+  taxId?: string | null;
   isActive: boolean;
   approvalStatus: number;
   approvalStatusDescription: string;

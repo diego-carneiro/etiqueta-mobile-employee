@@ -40,7 +40,7 @@ export const formatVehicleName = (
 export const firstName = (name: string | null | undefined) =>
   name?.trim().split(/\s+/)[0] ?? "";
 
-/** CPF só com os dígitos do meio: "123.456.789-00" -> "***.456.789-**". */
+/** CPF (`taxId` no backend) só com os dígitos do meio: "123.456.789-00" -> "***.456.789-**". */
 export const maskCpf = (cpf: string | null | undefined) => {
   const digits = (cpf ?? "").replace(/\D/g, "");
   if (digits.length !== 11) return "—";
