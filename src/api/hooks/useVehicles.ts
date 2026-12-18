@@ -17,9 +17,10 @@ export const isNotFoundError = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 404;
 
 // O retry padrão (queryClient) já não repete 4xx, então 404 falha na hora.
-export const vehicleByPlateQuery = (plate: string) => ({
+// `trackSearch: true` só na busca que o funcionário dispara (P02).
+export const vehicleByPlateQuery = (plate: string, options?: { trackSearch?: boolean }) => ({
   queryKey: queryKeys.vehicles.byPlate(plate),
-  queryFn: () => getVehicleByLicensePlate(plate),
+  queryFn: () => getVehicleByLicensePlate(plate, options),
 });
 
 export const useVehicleByLicensePlate = (

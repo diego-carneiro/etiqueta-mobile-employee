@@ -6,6 +6,8 @@ export interface Employee {
   companyName: string | null;
   name: string | null;
   email: string | null;
+  /** CPF do funcionário (no backend, `taxId`). */
+  taxId: string | null;
   isActive: boolean;
   hasProfilePhoto: boolean;
 }

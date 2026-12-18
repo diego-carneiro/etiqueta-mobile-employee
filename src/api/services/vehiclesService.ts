@@ -30,20 +30,29 @@ export interface Vehicle {
   labels: Label[];
 }
 
+/**
+ * Carro pela placa. `trackSearch` diz se a consulta entra nas buscas recentes
+ * (GET /vehicles/recentSearches): só a busca feita pelo funcionário conta;
+ * recarregamentos em segundo plano vão com `false`.
+ */
 export const getVehicleByLicensePlate = async (
   licensePlate: string,
+  { trackSearch = false }: { trackSearch?: boolean } = {},
 ): Promise<Vehicle> => {
   const normalizedPlate = licensePlate
     .replace(/[^a-zA-Z0-9]/g, "")
     .toUpperCase();
 
-  const response = await api.get(`/vehicles/${normalizedPlate}`);
+  const response = await api.get(`/vehicles/${normalizedPlate}`, {
+    params: { trackSearch },
+  });
   return response.data;
 };
 
 /**
- * P07 Aprovar cliente: POST /vehicles/{vehicleId}/approve (204, sem corpo).
- * Já aprovado também responde 204; recusado só o Admin aprova (403).
+ * P07 Aprovar cliente: POST /vehicles/{vehicleId}/approve. O corpo da resposta
+ * não é usado (o swagger diz 204 no texto e 200 na resposta). Recusado: só o
+ * Admin aprova (403).
  */
 export const approveVehicle = async (vehicleId: string): Promise<void> => {
   await api.post(`/vehicles/${vehicleId}/approve`);

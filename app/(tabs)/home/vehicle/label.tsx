@@ -236,9 +236,28 @@ export default function NewLabelScreen() {
     const overrideKm = isEditingDeadline && customNextKm > 0 ? customNextKm : undefined;
     if (overrideKm !== undefined && overrideKm <= values.mileage) return;
 
+    // Cada item leva o km da próxima troca da sua política (o backend exige
+    // nextChangeInKm > 0). Espera as políticas que ainda estão carregando.
+    if (nextChangeQueries.some((query) => query.isPending && query.fetchStatus !== "idle")) {
+      Alert.alert("Calculando a próxima troca", "Aguarde um instante e salve de novo.");
+      return;
+    }
+    const policyKmByType = new Map(
+      selectedTypes.map((type, index) => {
+        const itemPolicy = nextChangeQueries[index]?.data;
+        return [
+          type,
+          itemPolicy ? values.mileage + itemPolicy.suggestedNextChangeInKm : undefined,
+        ] as const;
+      }),
+    );
+
     const finalViscosity =
       values.viscosity === OTHER_VISCOSITY ? values.customViscosity.trim() : values.viscosity;
     const types = [...values.selectedTypes].sort((a, b) => a - b);
+
+    const savedNextKm =
+      overrideKm ?? (headlineType !== undefined ? policyKmByType.get(headlineType) : undefined);
 
     try {
       await createLabel({
@@ -254,9 +273,10 @@ export default function NewLabelScreen() {
             composition: values.composition,
             viscosity: finalViscosity,
             type: values.packageType,
-            ...(maintenanceType === headlineType && overrideKm !== undefined
-              ? { nextChangeInKm: overrideKm }
-              : {}),
+            nextChangeInKm:
+              maintenanceType === headlineType && overrideKm !== undefined
+                ? overrideKm
+                : policyKmByType.get(maintenanceType),
           })),
         },
       });
@@ -280,7 +300,7 @@ export default function NewLabelScreen() {
           }),
           items: itemsSentence(names),
           km: formatKm(values.mileage),
-          next: [nextKm ? formatKm(nextKm) : null, nextDate].filter(Boolean).join(" ou "),
+          next: [savedNextKm ? formatKm(savedNextKm) : null, nextDate].filter(Boolean).join(" ou "),
         },
       });
     } catch (error) {

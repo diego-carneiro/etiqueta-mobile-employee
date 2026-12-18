@@ -77,7 +77,10 @@ export default function SearchPlateScreen() {
     try {
       let vehicle: Vehicle;
       try {
-        vehicle = await queryClient.fetchQuery({ ...vehicleByPlateQuery(plate), staleTime: 0 });
+        vehicle = await queryClient.fetchQuery({
+          ...vehicleByPlateQuery(plate, { trackSearch: true }),
+          staleTime: 0,
+        });
       } catch (error) {
         if (isNotFoundError(error)) {
           router.push({ pathname: "/home/not-found", params: { licensePlate: plate } });
