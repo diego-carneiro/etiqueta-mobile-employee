@@ -201,8 +201,10 @@ export default function NewLabelScreen() {
     minMileage > 0 && mileage > 0 && mileage < minMileage
       ? `O km atual não pode ser menor que o último registrado (${formatKm(minMileage)}).`
       : undefined;
+  // Só vale com algum item marcado: sem itens o campo não aparece, e o salvar
+  // mostra "Falta preencher" em vez de ficar bloqueado sem explicação.
   const nextKmError =
-    isEditingDeadline && customNextKm > 0 && customNextKm <= mileage
+    isEditingDeadline && selectedTypes.length > 0 && customNextKm > 0 && customNextKm <= mileage
       ? `A próxima troca precisa ser maior que o km atual (${formatKm(mileage)}).`
       : undefined;
 
@@ -324,6 +326,28 @@ export default function NewLabelScreen() {
       />
     );
   }
+
+  // Campo do prazo alterado. Também aparece enquanto o prazo é recalculado
+  // (o km atual mudou): o campo e o erro embaixo dele continuam na tela, senão
+  // o salvar ficava bloqueado sem mostrar o motivo.
+  const deadlineEditor = isEditingDeadline && (
+    <View style={styles.deadlineEditor}>
+      <Text style={styles.darkLabel} nativeID="next-km-label">
+        Km da próxima troca
+      </Text>
+      <TextInput
+        style={[styles.darkInput, !!nextKmError && styles.fieldError]}
+        value={kmInput(customNextKm)}
+        onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
+        placeholder={policy ? kmInput(policy.suggestedAbsoluteNextChangeInKm) : "0"}
+        placeholderTextColor={Colors.textLight}
+        keyboardType="number-pad"
+        accessibilityLabelledBy="next-km-label"
+        maxLength={9}
+      />
+      {!!nextKmError && <Text style={styles.darkErrorText}>{nextKmError}</Text>}
+    </View>
+  );
 
   const subtitle = [formatVehicleName(vehicle), customer?.name].filter(Boolean).join(" · ");
 
@@ -471,9 +495,12 @@ export default function NewLabelScreen() {
           ) : debouncedMileage <= 0 ? (
             <Text style={styles.darkHint}>Informe o km atual para calcular a próxima troca.</Text>
           ) : !policy ? (
-            <Text style={styles.darkHint}>
-              {headlineQuery?.isError ? "Não foi possível calcular o prazo." : "Calculando..."}
-            </Text>
+            <>
+              <Text style={styles.darkHint}>
+                {headlineQuery?.isError ? "Não foi possível calcular o prazo." : "Calculando..."}
+              </Text>
+              {deadlineEditor}
+            </>
           ) : (
             <>
               <View style={styles.nextGrid}>
@@ -487,24 +514,7 @@ export default function NewLabelScreen() {
                 </View>
               </View>
 
-              {isEditingDeadline && (
-                <View style={styles.deadlineEditor}>
-                  <Text style={styles.darkLabel} nativeID="next-km-label">
-                    Km da próxima troca
-                  </Text>
-                  <TextInput
-                    style={[styles.darkInput, !!nextKmError && styles.fieldError]}
-                    value={kmInput(customNextKm)}
-                    onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
-                    placeholder={kmInput(policy.suggestedAbsoluteNextChangeInKm)}
-                    placeholderTextColor={Colors.textLight}
-                    keyboardType="number-pad"
-                    accessibilityLabelledBy="next-km-label"
-                    maxLength={9}
-                  />
-                  {!!nextKmError && <Text style={styles.darkErrorText}>{nextKmError}</Text>}
-                </View>
-              )}
+              {deadlineEditor}
 
               <Text style={styles.darkHint}>
                 Prazo sugerido: km atual + {formatKm(policy.suggestedNextChangeInKm)} ou{" "}
