@@ -21,7 +21,7 @@ api.interceptors.request.use(async (config) => {
 });
 
 // Token vencido ou revogado: encerra a sessão uma vez e volta ao login. As
-// rotas de login respondem 401/404 para senha errada e ficam de fora.
+// rotas de login respondem 401 para senha errada e ficam de fora.
 api.interceptors.response.use(undefined, async (error) => {
   const url = isAxiosError(error) ? (error.config?.url ?? "") : "";
   if (

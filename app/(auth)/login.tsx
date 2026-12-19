@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors, BorderRadius, Fonts } from "@/src/constants/Styles";
-import { getApiErrorMessage } from "@/src/api/errors";
+import { getApiErrorCode, getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/brand/Logo";
 import { commitAutofill } from "@/modules/autofill-commit";
@@ -47,11 +47,11 @@ export default function LoginScreen() {
       router.replace("/(tabs)/home");
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined;
-      // E-mail inexistente ou funcionário inativo: 404; senha errada: 401.
-      // 400 traz o motivo (ex.: loja desativada).
+      // Senha errada ou e-mail inexistente: 401 INVALID_CREDENTIALS (os dois
+      // iguais). 400 = campo faltando; 403 traz o motivo (ex.: loja desativada).
       Alert.alert(
         "Erro no login",
-        status === 401 || status === 404
+        status === 401 || getApiErrorCode(error) === "INVALID_CREDENTIALS"
           ? "E-mail ou senha incorretos."
           : getApiErrorMessage(error, "Não foi possível realizar login."),
       );
