@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import {
   Alert,
@@ -14,17 +14,24 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Colors, Fonts } from "@/src/constants/Styles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { useCustomerById } from "@/src/api/hooks/useCustomer";
-import { useApproveRegistration, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import {
+  normalizePlate,
+  useApproveRegistration,
+  useVehicleByLicensePlate,
+} from "@/src/api/hooks/useVehicles";
+import type { UpdateVehicleParams } from "@/src/api/services/vehiclesService";
 import { maskCpf } from "@/src/utils/format";
 import { Button } from "@/components/ui/Button";
 import { CheckMarkIcon, LockIcon } from "@/components/ui/Icons";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { PlateHeader } from "@/components/ui/PlateHeader";
 
+const PLATE_PATTERN = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
+
 /**
  * P07 Aprovar cliente: placa com cadastro pendente. O funcionário confere os
- * dados e aprova; quem corrige o carro é o próprio cliente no app dele (o
- * backend só deixa Cliente/Admin editar o veículo).
+ * dados do cliente (só consulta), corrige o carro se preciso e aprova. Só os
+ * campos alterados vão no PUT /vehicles (parcial).
  */
 export default function ApproveCustomerScreen() {
   const router = useRouter();
@@ -35,13 +42,45 @@ export default function ApproveCustomerScreen() {
   const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
   const { mutateAsync: approve, isPending } = useApproveRegistration();
 
+  const [plate, setPlate] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
+  const [year, setYear] = useState("");
+
+  useEffect(() => {
+    if (!vehicle) return;
+    setPlate(normalizePlate(vehicle.licensePlate));
+    setBrand(vehicle.brand ?? "");
+    setModel(vehicle.model ?? "");
+    setYear(vehicle.year ? String(vehicle.year) : "");
+  }, [vehicle]);
+
   const handleApprove = async () => {
     if (!vehicle) return;
+    const yearNumber = Number(year);
+    const maxYear = new Date().getFullYear() + 1;
+    const problems = [
+      !PLATE_PATTERN.test(plate) && "Placa nos formatos ABC1234 ou ABC1D23",
+      !brand.trim() && "Fabricante",
+      !model.trim() && "Modelo",
+      !(yearNumber >= 1950 && yearNumber <= maxYear) && `Ano entre 1950 e ${maxYear}`,
+    ].filter((p): p is string => !!p);
+    if (problems.length > 0) {
+      Alert.alert("Confira o carro", problems.map((p) => `• ${p}`).join("\n"));
+      return;
+    }
+
+    const changes: UpdateVehicleParams = {};
+    if (plate !== normalizePlate(vehicle.licensePlate)) changes.licensePlate = plate;
+    if (brand.trim() !== (vehicle.brand ?? "")) changes.brand = brand.trim();
+    if (model.trim() !== (vehicle.model ?? "")) changes.model = model.trim();
+    if (yearNumber !== vehicle.year) changes.year = yearNumber;
+
     try {
-      await approve(vehicle);
+      await approve({ vehicle, changes });
       router.replace({
         pathname: "/home/customer-info",
-        params: { licensePlate: vehicle.licensePlate },
+        params: { licensePlate: plate },
       });
     } catch (approveError) {
       Alert.alert(
@@ -74,13 +113,6 @@ export default function ApproveCustomerScreen() {
         ? [customer.address.city, customer.address.state].filter(Boolean).join(" · ")
         : "—",
     },
-  ];
-
-  const carRows = [
-    { label: "Placa", value: vehicle.licensePlate },
-    { label: "Fabricante", value: vehicle.brand || "—" },
-    { label: "Modelo", value: vehicle.model || "—" },
-    { label: "Ano", value: vehicle.year ? String(vehicle.year) : "—" },
   ];
 
   return (
@@ -119,22 +151,32 @@ export default function ApproveCustomerScreen() {
             ))}
           </View>
 
-          <View style={[styles.card, styles.customerCard]}>
-            <View style={styles.cardTitleRow}>
+          <View style={[styles.card, styles.carCard]}>
+            <View style={[styles.cardTitleRow, styles.spaceBetween]}>
               <Text style={[styles.cardTitle, { color: Colors.primary }]}>CARRO</Text>
-              <View style={styles.readOnly}>
-                <LockIcon size={14} color={Colors.textSecondary} strokeWidth={2.4} />
-                <Text style={styles.cardNote}>o cliente corrige no app</Text>
-              </View>
+              <Text style={styles.cardNote}>pode corrigir</Text>
             </View>
-            {carRows.map((row) => (
-              <View key={row.label} style={styles.infoRow}>
-                <Text style={styles.infoLabel}>{row.label}</Text>
-                <Text style={[styles.infoValue, row.label === "Placa" && styles.plateValue]}>
-                  {row.value}
-                </Text>
-              </View>
-            ))}
+            <Field
+              label="Placa"
+              value={plate}
+              onChangeText={(text) => setPlate(normalizePlate(text))}
+              autoCapitalize="characters"
+              maxLength={7}
+              inputStyle={styles.plateValue}
+            />
+            <View style={styles.twoColumns}>
+              <Field label="Fabricante" value={brand} onChangeText={setBrand} />
+              <Field label="Modelo" value={model} onChangeText={setModel} />
+            </View>
+            <View style={styles.halfWidth}>
+              <Field
+                label="Ano"
+                value={year}
+                onChangeText={(text) => setYear(text.replace(/\D/g, "").slice(0, 4))}
+                keyboardType="number-pad"
+                maxLength={4}
+              />
+            </View>
           </View>
 
           <Button
@@ -147,6 +189,31 @@ export default function ApproveCustomerScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeScreen>
+  );
+}
+
+function Field({
+  label,
+  inputStyle,
+  ...inputProps
+}: React.ComponentProps<typeof TextInput> & {
+  label: string;
+  inputStyle?: React.ComponentProps<typeof TextInput>["style"];
+}) {
+  const id = `approve-${label}`;
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel} nativeID={id}>
+        {label}
+      </Text>
+      <TextInput
+        style={[styles.input, inputStyle]}
+        accessibilityLabelledBy={id}
+        autoCorrect={false}
+        placeholderTextColor={Colors.textLight}
+        {...inputProps}
+      />
+    </View>
   );
 }
 

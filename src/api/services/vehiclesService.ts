@@ -49,11 +49,36 @@ export const getVehicleByLicensePlate = async (
   return response.data;
 };
 
+/** Campos do carro que o funcionário corrige no P07 (PUT parcial). */
+export interface UpdateVehicleParams {
+  licensePlate?: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+}
+
 /**
- * P07 Aprovar cliente: POST /vehicles/{vehicleId}/approve. O corpo da resposta
- * não é usado (o swagger diz 204 no texto e 200 na resposta). Recusado: só o
- * Admin aprova (403).
+ * P07 Corrigir o carro: PUT /vehicles/{vehicleId}. O PUT é parcial (campo
+ * omitido não muda) e responde 204; o backend valida placa (formato e
+ * duplicada) e ano.
  */
-export const approveVehicle = async (vehicleId: string): Promise<void> => {
-  await api.post(`/vehicles/${vehicleId}/approve`);
+export const updateVehicle = async (
+  vehicleId: string,
+  params: UpdateVehicleParams,
+): Promise<void> => {
+  await api.put(`/vehicles/${vehicleId}`, params);
+};
+
+export interface ApproveVehicleResponse {
+  alreadyApproved: boolean;
+  message: string;
+}
+
+/**
+ * P07 Aprovar cliente: POST /vehicles/{vehicleId}/approve. Sempre 200 com
+ * { alreadyApproved, message }. Recusado: só o Admin aprova (403).
+ */
+export const approveVehicle = async (vehicleId: string): Promise<ApproveVehicleResponse> => {
+  const response = await api.post(`/vehicles/${vehicleId}/approve`);
+  return response.data;
 };
