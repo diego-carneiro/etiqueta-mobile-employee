@@ -63,7 +63,7 @@ export default function ApproveCustomerScreen() {
       !PLATE_PATTERN.test(plate) && "Placa nos formatos ABC1234 ou ABC1D23",
       !brand.trim() && "Fabricante",
       !model.trim() && "Modelo",
-      !(yearNumber >= 1950 && yearNumber <= maxYear) && `Ano entre 1950 e ${maxYear}`,
+      !(yearNumber >= 1900 && yearNumber <= maxYear) && `Ano entre 1900 e ${maxYear}`,
     ].filter((p): p is string => !!p);
     if (problems.length > 0) {
       Alert.alert("Confira o carro", problems.map((p) => `• ${p}`).join("\n"));
