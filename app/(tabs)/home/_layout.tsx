@@ -14,6 +14,7 @@ export default function HomeStackLayout() {
       <Stack.Screen name="customer-info" />
       <Stack.Screen name="approve" />
       <Stack.Screen name="not-found" />
+      <Stack.Screen name="pre-register" />
       <Stack.Screen name="vehicle/history" />
       <Stack.Screen name="vehicle/label" />
       <Stack.Screen name="saved" options={{ gestureEnabled: false }} />

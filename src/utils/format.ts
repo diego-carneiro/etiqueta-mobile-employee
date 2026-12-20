@@ -144,3 +144,17 @@ export const oilChips = (
         (value): value is string => !!value,
       )
     : [];
+
+export const onlyDigits = (value: string) => value.replace(/\D/g, "");
+
+/** Máscara de celular com DDD: (11) 91234-5678 ou (11) 3123-4567. */
+export const formatPhone = (value: string) => {
+  const digits = onlyDigits(value).slice(0, 11);
+  if (digits.length <= 2) return digits.length ? `(${digits}` : "";
+  const ddd = digits.slice(0, 2);
+  const rest = digits.slice(2);
+  const split = rest.length > 8 ? 5 : 4;
+  return rest.length > split
+    ? `(${ddd}) ${rest.slice(0, split)}-${rest.slice(split)}`
+    : `(${ddd}) ${rest}`;
+};

@@ -7,7 +7,14 @@ import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { isNotFoundError, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import { getApiErrorMessage } from "@/src/api/errors";
 import { ApprovalStatus } from "@/src/api/services/vehiclesService";
-import { formatDate, formatKm, formatVehicleName, oilChips, serviceSummary } from "@/src/utils/format";
+import {
+  formatDate,
+  formatKm,
+  formatPhone,
+  formatVehicleName,
+  oilChips,
+  serviceSummary,
+} from "@/src/utils/format";
 import { getNextChange, sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { Button } from "@/components/ui/Button";
 import { LoadingState } from "@/components/ui/LoadingState";
@@ -68,6 +75,12 @@ export default function PlateFoundScreen() {
         <View style={styles.identity}>
           <Text style={styles.carName}>{formatVehicleName(vehicle) || "Modelo não informado"}</Text>
           <Text style={styles.customer}>Cliente: {customer?.name ?? "…"}</Text>
+          {customer?.isPreRegistered && (
+            <Text style={styles.preRegistered}>
+              Pré-cadastro da loja{customer.phoneNumber ? ` · ${formatPhone(customer.phoneNumber)}` : ""}.
+              O cliente ainda não usa o app.
+            </Text>
+          )}
         </View>
 
         <View style={styles.ring}>
@@ -165,6 +178,12 @@ const styles = StyleSheet.create({
   customer: {
     fontFamily: Fonts.body,
     fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  preRegistered: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13,
+    lineHeight: 18,
     color: Colors.textSecondary,
   },
   ring: {

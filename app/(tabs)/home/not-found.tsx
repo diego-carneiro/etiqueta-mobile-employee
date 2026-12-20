@@ -6,11 +6,15 @@ import { Colors, Fonts } from "@/src/constants/Styles";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 import { authStorage } from "@/src/api/authStorage";
 import { Button } from "@/components/ui/Button";
-import { WhatsAppIcon } from "@/components/ui/Icons";
+import { PlusIcon, WhatsAppIcon } from "@/components/ui/Icons";
 import { PlateHeader } from "@/components/ui/PlateHeader";
 import { StatusRing } from "@/components/ui/StatusRing";
 
-/** P06 Placa ainda sem cadastro. */
+/**
+ * P06 Placa ainda sem cadastro. Opção (c) combinada com o backend: a loja
+ * pré-cadastra o cliente e já registra a troca; o convite pelo WhatsApp segue
+ * como alternativa.
+ */
 export default function PlateNotFoundScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ licensePlate?: string }>();
@@ -51,15 +55,23 @@ export default function PlateNotFoundScreen() {
         <View style={styles.texts}>
           <Text style={styles.h1}>Placa ainda sem cadastro</Text>
           <Text style={styles.body}>
-            Nenhum motorista cadastrou este carro no app. Convide o dono para se cadastrar e
-            registre a troca assim que o cadastro aparecer.
+            Nenhum motorista cadastrou este carro no app. Pré-cadastre o cliente com o celular
+            dele para registrar a troca agora.
           </Text>
         </View>
 
         <View style={styles.actions}>
           <Button
+            title="Pré-cadastrar e registrar troca"
+            icon={<PlusIcon size={20} color="#FFFFFF" />}
+            onPress={() =>
+              router.push({ pathname: "/home/pre-register", params: { licensePlate } })
+            }
+          />
+          <Button
             title="Convidar pelo WhatsApp"
-            icon={<WhatsAppIcon size={20} color="#FFFFFF" />}
+            variant="secondary"
+            icon={<WhatsAppIcon size={20} color={Colors.primary} />}
             onPress={inviteOnWhatsApp}
           />
           <Button
@@ -68,7 +80,7 @@ export default function PlateNotFoundScreen() {
             onPress={() => router.back()}
           />
           <Text style={styles.caption}>
-            A etiqueta só pode ser registrada em carros já cadastrados no app.
+            O cliente recebe o histórico ao se cadastrar no app com esta placa e o mesmo celular.
           </Text>
         </View>
       </ScrollView>
