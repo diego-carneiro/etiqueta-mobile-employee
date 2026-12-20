@@ -1,35 +1,31 @@
 import { isAxiosError } from "axios";
 
-/** Separador flexível: casa "License plate already", "LICENSE_PLATE_ALREADY" etc. */
-const _ = "[\\s_-]*";
-const rx = (...words: string[]) => new RegExp(words.join(_), "i");
+/**
+ * Envelope de erro do backend:
+ *   { message, errorCode, errors: ["..."], fields: [{ field, errorCode, message }] }
+ * `message`, `errors[]` e `fields[].message` já vêm em português; `errorCode`
+ * é curto e estável (ex.: INVALID_CREDENTIALS, INVALID_VEHICLE_YEAR).
+ */
+export interface ApiFieldError {
+  /** Caminho do campo no corpo enviado (ex.: "vehicle.year", "phoneNumber"). */
+  field: string;
+  errorCode: string;
+  message: string;
+}
 
 /**
- * Erros conhecidos do backend → texto para o funcionário. Cada regra é testada
- * contra o `errorCode` (ex.: "INVALID_CREDENTIALS") e contra as mensagens em
- * inglês do envelope, porque a API não publica um catálogo de códigos.
+ * Códigos em que o app usa um texto próprio no lugar do texto do backend
+ * (mais curto ou mais útil para quem está no balcão).
  */
-const KNOWN_ERRORS: [RegExp, string][] = [
-  [rx("invalid", "credentials"), "E-mail ou senha incorretos."],
-  [rx("e", "?mail", "or", "password", "is", "incorrect"), "E-mail ou senha incorretos."],
-  [rx("e", "?mail", "and", "password", "are", "required"), "Informe e-mail e senha."],
-  [rx("license", "plate", "already"), "Esta placa já está cadastrada em outro carro."],
-  [rx("invalid", "license", "plate"), "Placa inválida. Use os formatos ABC1234 ou ABC1D23."],
-  [rx("license", "plate", "(format|invalid)"), "Placa inválida. Use os formatos ABC1234 ou ABC1D23."],
-  [rx("vehicle", "not", "found"), "Carro não encontrado."],
-  [rx("invalid", "year"), "Ano do carro inválido."],
-  [rx("year", "must"), "Ano do carro inválido."],
-  [/deactivated|inactive/i, "Este acesso está desativado. Fale com o administrador da loja."],
-  [rx("cannot", "be", "null", "or", "empty"), "Preencha todos os campos obrigatórios."],
-];
+const MESSAGES_BY_CODE: Record<string, string> = {
+  INVALID_CREDENTIALS: "E-mail ou senha incorretos.",
+  LICENSE_PLATE_ALREADY_REGISTERED: "Esta placa já está cadastrada em outro carro.",
+  INVALID_OR_EXPIRED_RECOVERY_CODE: "Código inválido ou expirado. Peça um novo código.",
+};
 
-const translate = (...candidates: (string | null | undefined)[]) => {
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    const hit = KNOWN_ERRORS.find(([pattern]) => pattern.test(candidate));
-    if (hit) return hit[1];
-  }
-  return null;
+const body = (error: unknown): Record<string, unknown> | null => {
+  const data = isAxiosError(error) ? error.response?.data : null;
+  return data && typeof data === "object" ? (data as Record<string, unknown>) : null;
 };
 
 const asStrings = (value: unknown): string[] =>
@@ -38,31 +34,46 @@ const asStrings = (value: unknown): string[] =>
     .filter((msg): msg is string => typeof msg === "string" && !!msg.trim())
     .map((msg) => msg.trim());
 
-/**
- * Extrai do corpo da resposta uma mensagem legível. Formatos do backend:
- *  - envelope atual: { message, errorCode, errors: ["..."] }
- *  - ProblemDetails: { title, detail, errors: { Campo: ["msg"] } }
- *  - string pura
- */
-const extractServerMessage = (data: unknown): string | null => {
-  if (!data) return null;
-  if (typeof data === "string") return translate(data) ?? (data.trim() || null);
-  if (typeof data !== "object") return null;
+/** `fields[]` do envelope (vazio se o erro não for de validação). */
+export const getApiFieldErrors = (error: unknown): ApiFieldError[] => {
+  const fields = body(error)?.fields;
+  return Array.isArray(fields)
+    ? fields.filter(
+        (f): f is ApiFieldError =>
+          !!f && typeof f.field === "string" && typeof f.message === "string",
+      )
+    : [];
+};
 
-  const body = data as Record<string, unknown>;
-  const details = asStrings(body.errors);
-  const message = [body.message, body.detail, body.error, body.title].find(
-    (m): m is string => typeof m === "string" && !!m.trim(),
-  );
-  const code = typeof body.errorCode === "string" ? body.errorCode : null;
-
-  return translate(code, ...details, message) ?? (details.length ? details.join("\n") : null) ?? message?.trim() ?? null;
+/** Primeira mensagem de cada campo, pelo caminho (ex.: { "vehicle.year": "..." }). */
+export const getApiFieldMessages = (error: unknown): Record<string, string> => {
+  const result: Record<string, string> = {};
+  for (const { field, message } of getApiFieldErrors(error)) result[field] ??= message;
+  return result;
 };
 
 /** `errorCode` do envelope de erro (ex.: "INVALID_CREDENTIALS"). */
 export const getApiErrorCode = (error: unknown): string | undefined => {
-  const code = isAxiosError(error) ? (error.response?.data as any)?.errorCode : undefined;
+  const code = body(error)?.errorCode;
   return typeof code === "string" ? code : undefined;
+};
+
+/** Mensagem do backend: todas as de `errors[]` (uma por linha) ou `message`. */
+const extractServerMessage = (error: unknown): string | null => {
+  const data = isAxiosError(error) ? error.response?.data : null;
+  if (typeof data === "string") return data.trim() || null;
+  const payload = body(error);
+  if (!payload) return null;
+
+  const code = typeof payload.errorCode === "string" ? payload.errorCode : null;
+  if (code && MESSAGES_BY_CODE[code]) return MESSAGES_BY_CODE[code];
+
+  const details = asStrings(payload.errors);
+  if (details.length) return [...new Set(details)].join("\n");
+  const message = [payload.message, payload.detail, payload.title].find(
+    (m): m is string => typeof m === "string" && !!m.trim(),
+  );
+  return message?.trim() ?? null;
 };
 
 /**
@@ -82,15 +93,17 @@ export const getApiErrorMessage = (error: unknown, fallback: string): string => 
     return "Sem conexão com a internet ou servidor indisponível. Verifique a conexão e tente novamente.";
   }
 
-  const { status, data } = error.response;
-  const serverMessage = extractServerMessage(data);
+  const { status } = error.response;
+  const serverMessage = extractServerMessage(error);
 
   switch (status) {
     case 400:
     case 422:
       return serverMessage ?? "Algum dado enviado é inválido. Confira os campos e tente novamente.";
     case 401:
-      return "Sua sessão expirou. Saia e entre novamente.";
+      return getApiErrorCode(error) === "INVALID_CREDENTIALS"
+        ? MESSAGES_BY_CODE.INVALID_CREDENTIALS
+        : "Sua sessão expirou. Saia e entre novamente.";
     case 403:
       return serverMessage ?? "Seu usuário não tem permissão para esta ação.";
     case 404:
@@ -101,7 +114,6 @@ export const getApiErrorMessage = (error: unknown, fallback: string): string => 
       return "Muitas tentativas seguidas. Aguarde um minuto e tente novamente.";
     default:
       if (status >= 500) {
-        // Erros de banco vêm genéricos (sem SQL); mostra o texto só se houver.
         return serverMessage
           ? `Erro no servidor (${status}): ${serverMessage}`
           : `Erro no servidor (${status}). Tente novamente em instantes.`;
