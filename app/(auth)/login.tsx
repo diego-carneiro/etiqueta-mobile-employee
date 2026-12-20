@@ -27,7 +27,6 @@ export default function LoginScreen() {
   useLightStatusBar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showForgotNotice, setShowForgotNotice] = useState(false);
   const { mutateAsync: login, isPending: isLoading } = useEmployeeLogin();
 
   const handleLogin = async () => {
@@ -118,17 +117,17 @@ export default function LoginScreen() {
           <TouchableOpacity
             style={styles.forgot}
             disabled={isLoading}
-            onPress={() => setShowForgotNotice(true)}
+            onPress={() =>
+              router.push({
+                pathname: "/(auth)/forgot-password",
+                params: email.trim() ? { email: email.trim() } : {},
+              })
+            }
             hitSlop={8}
           >
             <Text style={styles.forgotText}>Esqueci a senha</Text>
           </TouchableOpacity>
           <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
-          {showForgotNotice && (
-            <Text style={styles.forgotMessage} accessibilityRole="alert">
-              Para trocar sua senha, fale com o administrador da sua loja.
-            </Text>
-          )}
         </View>
 
         <Text style={styles.footer}>Não tem acesso? Fale com o responsável da sua loja.</Text>
@@ -205,13 +204,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.primary,
     textDecorationLine: "underline",
-  },
-  forgotMessage: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: 15,
-    lineHeight: 21,
-    color: Colors.textPrimary,
-    textAlign: "center",
   },
   footer: {
     marginTop: "auto",
