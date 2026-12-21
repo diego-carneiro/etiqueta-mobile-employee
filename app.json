@@ -8,7 +8,8 @@
     "scheme": "etiquetamobileemployee",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.unionx.etiquetadigital.funcionario"
     },
     "android": {
       "package": "com.unionx.etiquetadigital.funcionario",
