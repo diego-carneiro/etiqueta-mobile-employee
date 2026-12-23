@@ -37,7 +37,8 @@ export default function LoginScreen() {
 
     try {
       await login({
-        email: email.trim().toLowerCase(),
+        // Sem toLowerCase: o login da API diferencia maiúsculas no e-mail.
+        email: email.trim(),
         password,
       });
       // Pede para salvar a senha agora, e não mais tarde (ex.: ao trocar a

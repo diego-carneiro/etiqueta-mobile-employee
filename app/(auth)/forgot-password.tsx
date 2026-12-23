@@ -54,7 +54,8 @@ export default function ForgotPasswordScreen() {
   const handleBack = () => (step === 2 ? setStep(1) : goToLogin());
 
   const sendCode = async () => {
-    const trimmed = email.trim().toLowerCase();
+    // Como foi cadastrado: a API diferencia maiúsculas no e-mail.
+    const trimmed = email.trim();
     if (!trimmed.includes("@")) {
       Alert.alert("E-mail inválido", "Informe o e-mail que você usa para entrar no app.");
       return false;
@@ -99,7 +100,7 @@ export default function ForgotPasswordScreen() {
 
     try {
       await confirm.mutateAsync({
-        email: email.trim().toLowerCase(),
+        email: email.trim(),
         code: cleanCode,
         newPassword: password,
       });
