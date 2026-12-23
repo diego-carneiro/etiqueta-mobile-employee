@@ -23,7 +23,8 @@ export const queryKeys = {
     viscosities: (composition?: string) =>
       ["catalogs", "viscosities", composition ?? null] as const,
     types: ["catalogs", "types"] as const,
-    providedServices: ["catalogs", "providedServices"] as const,
+    companyServices: (companyId: string) =>
+      ["catalogs", "companyServices", companyId] as const,
     nextChangePolicy: (
       providedServiceId: number,
       currentMileage: number,

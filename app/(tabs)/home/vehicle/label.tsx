@@ -26,6 +26,7 @@ import { useEmployeeById } from "@/src/api/hooks/useEmployee";
 import { isNotFoundError, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import {
   useBrands,
+  useCompanyServiceIds,
   useCompositions,
   useNextChangePolicies,
   usePackageTypes,
@@ -152,6 +153,16 @@ export default function NewLabelScreen() {
   const selectedTypes = watch("selectedTypes");
 
   const { data: brands, isLoading: isLoadingBrands } = useBrands();
+  // Só os itens que a loja presta: a API recusa (400) item fora dessa lista.
+  // Sem a lista (carregando ou erro), mostra todos.
+  const { data: companyServiceIds } = useCompanyServiceIds(employee?.companyId);
+  const typeOptions = useMemo(
+    () =>
+      companyServiceIds
+        ? MAINTENANCE_TYPE_OPTIONS.filter((option) => companyServiceIds.includes(option.value))
+        : MAINTENANCE_TYPE_OPTIONS,
+    [companyServiceIds],
+  );
   const { data: compositions } = useCompositions(brand || undefined);
   const { data: viscosities } = useViscosities(composition || undefined);
   const { data: packageTypes } = usePackageTypes();
@@ -256,7 +267,13 @@ export default function NewLabelScreen() {
 
     const finalViscosity =
       values.viscosity === OTHER_VISCOSITY ? values.customViscosity.trim() : values.viscosity;
-    const types = [...values.selectedTypes].sort((a, b) => a - b);
+    const types = values.selectedTypes
+      .filter((type) => typeOptions.some((option) => option.value === type))
+      .sort((a, b) => a - b);
+    if (types.length === 0) {
+      Alert.alert("Falta preencher", "• Marque o que foi trocado");
+      return;
+    }
 
     const savedNextKm =
       overrideKm ?? (headlineType !== undefined ? policyKmByType.get(headlineType) : undefined);
@@ -467,7 +484,12 @@ export default function NewLabelScreen() {
 
         <Block title="O QUE FOI TROCADO">
           <View>
-            {MAINTENANCE_TYPE_OPTIONS.map((option, index) => {
+            {typeOptions.length === 0 && (
+              <Text style={styles.errorText}>
+                Sua loja não tem itens de troca cadastrados. Fale com o suporte da UnionX.
+              </Text>
+            )}
+            {typeOptions.map((option, index) => {
               const checked = selectedTypes.includes(option.value);
               return (
                 <Pressable

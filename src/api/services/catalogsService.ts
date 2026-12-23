@@ -62,3 +62,23 @@ export const getNextChangePolicy = async (params: {
   });
   return response.data;
 };
+
+/** CompanyProvidedServiceDTO (GET /companies/{companyId}/servicesProvided). */
+export interface CompanyProvidedService {
+  id: string;
+  companyId: string;
+  /** Mesmo número de MaintenanceItemTypeEnum. */
+  providedServiceId: number;
+  isActive: boolean;
+}
+
+/**
+ * Serviços que a loja presta. O POST /labels recusa (400) item fora desta
+ * lista, então a Nova troca só oferece estes.
+ */
+export const getCompanyServices = async (
+  companyId: string,
+): Promise<CompanyProvidedService[]> => {
+  const response = await api.get(`/companies/${companyId}/servicesProvided`);
+  return Array.isArray(response.data) ? response.data : [];
+};
