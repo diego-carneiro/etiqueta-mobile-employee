@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Gera o APK no EAS a partir da branch api-test (versão que consome a API).
+# Gera o build no EAS a partir da branch api-test (versão que consome a API):
+# APK interno (preview, API de homologação) ou .aab das lojas (production,
+# API de produção).
 #
 # O EAS empacota o que está na pasta (a branch em que você está), não uma
 # branch escolhida no servidor. Este script garante que:
@@ -8,7 +10,7 @@
 #   3. a branch local está igual à origin/api-test, se ela existir.
 #
 # Uso: npm run build:apk            (perfil preview, APK interno)
-#      npm run build:apk -- production
+#      npm run build:aab            (perfil production, .aab do Google Play)
 set -euo pipefail
 
 BRANCH="api-test"

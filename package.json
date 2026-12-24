@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "build:apk": "bash scripts/build-apk.sh preview",
-    "build:apk:prod": "bash scripts/build-apk.sh production"
+    "build:aab": "bash scripts/build-apk.sh production"
   },
   "dependencies": {
     "@expo-google-fonts/manrope": "^0.4.3",
