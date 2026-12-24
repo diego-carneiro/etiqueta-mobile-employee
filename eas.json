@@ -7,7 +7,7 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://etiqueta-back-production.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://api-staging.etiquetadigital.app"
       }
     },
     "development": {
@@ -26,7 +26,10 @@
       "extends": "base",
       "autoIncrement": true,
       "android": {
-        "buildType": "apk"
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.etiquetadigital.app"
       }
     }
   },
