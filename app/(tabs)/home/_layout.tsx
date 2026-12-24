@@ -1,14 +1,23 @@
 import { Stack } from "expo-router";
-import { stackScreenOptions } from "@/src/navigation/stackScreenOptions";
+import { Colors } from "@/src/constants/Styles";
 
+/** Fluxo da placa: cada tela desenha o próprio topo, como no canvas. */
 export default function HomeStackLayout() {
   return (
-    <Stack screenOptions={stackScreenOptions}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="customer-info" options={{ title: "Painel do veículo" }} />
-      <Stack.Screen name="vehicle/history" options={{ title: "Histórico do veículo" }} />
-      <Stack.Screen name="vehicle/label" options={{ title: "Nova etiqueta" }} />
-      <Stack.Screen name="vehicle/label-detail" options={{ title: "Etiqueta" }} />
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: Colors.background },
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="customer-info" />
+      <Stack.Screen name="approve" />
+      <Stack.Screen name="not-found" />
+      <Stack.Screen name="pre-register" />
+      <Stack.Screen name="vehicle/history" />
+      <Stack.Screen name="vehicle/label" />
+      <Stack.Screen name="saved" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }

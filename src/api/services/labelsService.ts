@@ -1,4 +1,5 @@
 import api from "../axios";
+import type { PaginatedResponse } from "../types/paginated-response";
 
 export interface LabelItem {
   id: string;
@@ -32,13 +33,17 @@ export interface Label {
 }
 
 export interface LabelItemCreateParams {
+  /** MaintenanceItemTypeEnum (ver src/constants/maintenanceTypes.ts). */
   maintenanceType: number;
   brand?: string;
   specification?: string;
   viscosity?: string;
   composition?: string;
   type?: string;
+  /** KM absoluto da próxima troca, quando a loja altera o prazo sugerido. */
   nextChangeInKm?: number;
+  /** Opcional: sem ele o backend calcula pela política do item. */
+  nextChangeDate?: string;
 }
 
 export interface CreateLabelParams {
@@ -48,13 +53,15 @@ export interface CreateLabelParams {
   itemsApplied: LabelItemCreateParams[];
 }
 
+/**
+ * Cria a etiqueta no veículo (header `vehicleId`, obrigatório). Responde 201
+ * sem corpo. Para o funcionário, `employeeId` e `companyId` saem do token.
+ */
 export const createLabel = async (
   vehicleId: string,
   params: CreateLabelParams,
 ): Promise<void> => {
-  await api.post("/labels", params, {
-    headers: { vehicleId },
-  });
+  await api.post("/labels", params, { headers: { vehicleId } });
 };
 
 export const getLabelsByVehicleId = async (
@@ -72,8 +79,8 @@ export const getLabelsByEmployeeId = async (
 };
 
 export const getLabelCanEdit = async (labelId: string): Promise<boolean> => {
-  const response = await api.get(`/labels/${labelId}/canEdit`);
-  return response.data;
+  const response = await api.get<{ canEdit: boolean }>(`/labels/${labelId}/canEdit`);
+  return response.data.canEdit;
 };
 
 export interface LabelsQueryParams {
@@ -95,28 +102,29 @@ export interface LabelsPaginationHeaders {
   pageSize?: number;
 }
 
-export interface LabelsPaginatedResponse {
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  totalPages: number;
-  data: Label[];
-}
+export type LabelsPaginatedResponse = PaginatedResponse<Label>;
+
+/** `page` e `pageSize` vão como headers (pageSize máximo: 100). */
+const paginationHeaders = (pagination?: LabelsPaginationHeaders) => ({
+  ...(pagination?.page !== undefined ? { page: String(pagination.page) } : {}),
+  ...(pagination?.pageSize !== undefined
+    ? { pageSize: String(Math.min(pagination.pageSize, 100)) }
+    : {}),
+});
+
+/** Remove filtros vazios para não mandar `EmployeeId=` na query. */
+const cleanParams = (params: LabelsQueryParams) =>
+  Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
+  );
 
 export const getLabels = async (
   params: LabelsQueryParams = {},
-  paginationHeaders?: LabelsPaginationHeaders,
+  pagination?: LabelsPaginationHeaders,
 ): Promise<LabelsPaginatedResponse> => {
   const response = await api.get("/labels", {
-    params,
-    headers: {
-      ...(paginationHeaders?.page !== undefined
-        ? { page: String(paginationHeaders.page) }
-        : {}),
-      ...(paginationHeaders?.pageSize !== undefined
-        ? { pageSize: String(paginationHeaders.pageSize) }
-        : {}),
-    },
+    params: cleanParams(params),
+    headers: paginationHeaders(pagination),
   });
 
   return response.data;
@@ -133,29 +141,16 @@ export interface LabelLookup {
   totalLabels: number;
 }
 
-export interface LabelLookupPaginatedResponse {
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  totalPages: number;
-  data: LabelLookup[];
-}
+export type LabelLookupPaginatedResponse = PaginatedResponse<LabelLookup>;
 
 /** Visão resumida do histórico (cliente, veículo, placa, funcionário, data). */
 export const getLabelsLookup = async (
   params: LabelsQueryParams = {},
-  paginationHeaders?: LabelsPaginationHeaders,
+  pagination?: LabelsPaginationHeaders,
 ): Promise<LabelLookupPaginatedResponse> => {
   const response = await api.get("/labels/lookup", {
-    params,
-    headers: {
-      ...(paginationHeaders?.page !== undefined
-        ? { page: String(paginationHeaders.page) }
-        : {}),
-      ...(paginationHeaders?.pageSize !== undefined
-        ? { pageSize: String(paginationHeaders.pageSize) }
-        : {}),
-    },
+    params: cleanParams(params),
+    headers: paginationHeaders(pagination),
   });
 
   return response.data;

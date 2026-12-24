@@ -7,44 +7,27 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  Image,
   Alert,
-  Keyboard,
+  ScrollView,
 } from "react-native";
-import {
-  Colors,
-  Spacing,
-  BorderRadius,
-  Fonts,
-  FontSizes,
-  Shadows,
-} from "@/src/constants/Styles";
-import { getApiErrorMessage } from "@/src/api/errors";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Colors, BorderRadius, Fonts } from "@/src/constants/Styles";
+import { getApiErrorCode, getApiErrorMessage } from "@/src/api/errors";
 import { Button } from "@/components/ui/Button";
+import { Logo } from "@/components/brand/Logo";
 import { commitAutofill } from "@/modules/autofill-commit";
 import { useEmployeeLogin } from "@/src/api/hooks/useLoginAuth";
+import { isAxiosError } from "axios";
 import { useRouter } from "expo-router";
+import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  useLightStatusBar();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const { mutateAsync: login, isPending: isLoading } = useEmployeeLogin();
-
-  React.useEffect(() => {
-    const showSub = Keyboard.addListener("keyboardDidShow", () => {
-      setIsKeyboardVisible(true);
-    });
-    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
-      setIsKeyboardVisible(false);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -54,6 +37,7 @@ export default function LoginScreen() {
 
     try {
       await login({
+        // Sem toLowerCase: o login da API diferencia maiúsculas no e-mail.
         email: email.trim(),
         password,
       });
@@ -61,10 +45,13 @@ export default function LoginScreen() {
       // foto do Perfil). Ver modules/autofill-commit.
       await commitAutofill();
       router.replace("/(tabs)/home");
-    } catch (error: any) {
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      // Senha errada ou e-mail inexistente: 401 INVALID_CREDENTIALS (os dois
+      // iguais). 400 = campo faltando; 403 traz o motivo (ex.: loja desativada).
       Alert.alert(
         "Erro no login",
-        error?.response?.status === 401
+        status === 401 || getApiErrorCode(error) === "INVALID_CREDENTIALS"
           ? "E-mail ou senha incorretos."
           : getApiErrorMessage(error, "Não foi possível realizar login."),
       );
@@ -73,35 +60,34 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <View
-        style={[
+      <ScrollView
+        contentContainerStyle={[
           styles.content,
-          isKeyboardVisible && styles.contentKeyboardVisible,
+          { paddingTop: 64, paddingBottom: insets.bottom + 32 },
         ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {!isKeyboardVisible && (
-          <View style={styles.logoContainer}>
-            <Image
-              source={require("../../assets/images/big-icon.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+        <View style={styles.hero}>
+          <Logo width={210} color={Colors.onDark} />
+          <View style={styles.partnerTag}>
+            <Text style={styles.partnerTagText}>PARCEIRO</Text>
           </View>
-        )}
+          <Text style={styles.h1}>Prove que sua loja é de confiança.</Text>
+        </View>
 
-        <View
-          style={[
-            styles.formContainer,
-            isKeyboardVisible && styles.formContainerKeyboardVisible,
-          ]}
-        >
-          <View style={styles.inputContainer}>
+        <View style={styles.form}>
+          <View style={styles.field}>
+            <Text style={styles.label} nativeID="login-email">
+              E-mail
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="Email"
+              accessibilityLabelledBy="login-email"
+              placeholder="voce@sualoja.com.br"
               placeholderTextColor={Colors.textLight}
               value={email}
               onChangeText={setEmail}
@@ -112,10 +98,14 @@ export default function LoginScreen() {
             />
           </View>
 
-          <View style={styles.inputContainer}>
+          <View style={styles.field}>
+            <Text style={styles.label} nativeID="login-password">
+              Senha
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="Senha"
+              accessibilityLabelledBy="login-password"
+              placeholder="Sua senha"
               placeholderTextColor={Colors.textLight}
               value={password}
               onChangeText={setPassword}
@@ -125,14 +115,24 @@ export default function LoginScreen() {
             />
           </View>
 
-          <TouchableOpacity style={styles.forgotPassword} disabled={isLoading}>
-            <Text style={styles.forgotPasswordText}>Esqueceu a senha?</Text>
+          <TouchableOpacity
+            style={styles.forgot}
+            disabled={isLoading}
+            onPress={() =>
+              router.push({
+                pathname: "/(auth)/forgot-password",
+                params: email.trim() ? { email: email.trim() } : {},
+              })
+            }
+            hitSlop={8}
+          >
+            <Text style={styles.forgotText}>Esqueci a senha</Text>
           </TouchableOpacity>
-
           <Button title="Entrar" onPress={handleLogin} loading={isLoading} />
         </View>
 
-      </View>
+        <Text style={styles.footer}>Não tem acesso? Fale com o responsável da sua loja.</Text>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -140,62 +140,78 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#E5F4FF",
+    backgroundColor: Colors.primary,
   },
   content: {
-    flex: 1,
-    paddingHorizontal: Spacing.lg,
-    justifyContent: "center",
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    gap: 28,
   },
-  contentKeyboardVisible: {
-    justifyContent: "flex-start",
-    paddingTop: Spacing.xxl,
+  hero: {
+    alignItems: "flex-start",
+    gap: 16,
   },
-
-  logoContainer: {
-    alignItems: "center",
-    marginBottom: Spacing.lg,
+  partnerTag: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: Colors.badgeDark,
   },
-  logo: {
-    width: "70%",
-    maxWidth: 260,
-    height: undefined,
-    aspectRatio: 1,
+  partnerTagText: {
+    fontFamily: Fonts.display,
+    fontSize: 13,
+    letterSpacing: 3.1,
+    color: Colors.success,
   },
-
-  formContainer: {
-    flex: 0,
+  h1: {
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    lineHeight: 32,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: "#FFFFFF",
+  },
+  form: {
     backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
+    borderRadius: BorderRadius.xxl,
+    padding: 22,
+    gap: 16,
   },
-  formContainerKeyboardVisible: {
-    marginTop: Spacing.lg,
+  field: {
+    gap: 6,
   },
-
-  inputContainer: {
-    marginBottom: Spacing.md,
+  label: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
   },
   input: {
-    backgroundColor: Colors.background,
+    height: 54,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
     borderRadius: BorderRadius.md,
-    padding: Spacing.md,
+    paddingHorizontal: 16,
     fontFamily: Fonts.body,
-    fontSize: FontSizes.md,
+    fontSize: 17,
     color: Colors.textPrimary,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.cardBg,
   },
-
-  forgotPassword: {
-    alignSelf: "center",
-    marginBottom: Spacing.lg,
+  forgot: {
+    alignSelf: "flex-end",
+    paddingVertical: 4,
   },
-  forgotPasswordText: {
-    fontSize: FontSizes.sm,
+  forgotText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.primary,
-    fontFamily: Fonts.bodySemibold,
+    textDecorationLine: "underline",
   },
-
+  footer: {
+    marginTop: "auto",
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: Colors.onDark,
+    textAlign: "center",
+  },
 });

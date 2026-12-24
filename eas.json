@@ -1,9 +1,39 @@
 {
-  "cli": { "version": ">= 16.28.0", "appVersionSource": "remote" },
-  "build": {
-    "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "autoIncrement": true, "android": { "buildType": "app-bundle" } }
+  "cli": {
+    "version": ">= 16.28.0",
+    "appVersionSource": "remote",
+    "requireCommit": true
   },
-  "submit": { "production": {} }
+  "build": {
+    "base": {
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api-staging.etiquetadigital.app"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "extends": "base",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.etiquetadigital.app"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
 }

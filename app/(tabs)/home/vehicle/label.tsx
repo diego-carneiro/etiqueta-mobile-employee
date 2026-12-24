@@ -1,53 +1,75 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { SafeScreen } from "@/components/ui/SafeScreen";
 import {
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Controller, useForm, type FieldErrors } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { Colors, Fonts } from "@/src/constants/Styles";
 import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Spacing,
-} from "@/src/constants/Styles";
-import { MAINTENANCE_TYPE_OPTIONS } from "@/src/constants/maintenanceTypes";
+  getMaintenanceTypeLabel,
+  MAINTENANCE_TYPE_OPTIONS,
+} from "@/src/constants/maintenanceTypes";
 import { authStorage } from "@/src/api/authStorage";
 import { getApiErrorMessage } from "@/src/api/errors";
+import { useCustomerById } from "@/src/api/hooks/useCustomer";
 import { useEmployeeById } from "@/src/api/hooks/useEmployee";
-import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
+import { isNotFoundError, useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
 import {
   useBrands,
+  useCompanyServiceIds,
   useCompositions,
   useNextChangePolicies,
   usePackageTypes,
   useViscosities,
 } from "@/src/api/hooks/useCatalogs";
 import { useCreateLabel } from "@/src/api/hooks/useLabels";
-import { formatDate, formatKm } from "@/src/utils/format";
-import { LoadingState } from "@/components/ui/LoadingState";
+import {
+  firstName,
+  formatDate,
+  formatKm,
+  formatVehicleName,
+  itemsSentence,
+  oilSentence,
+} from "@/src/utils/format";
+import { sortLabelsNewestFirst } from "@/src/utils/nextChange";
 import { Button } from "@/components/ui/Button";
+import { Checkbox, ChoiceGroup } from "@/components/ui/Choice";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Plate } from "@/components/ui/Plate";
+import { BackButton } from "@/components/ui/PlateHeader";
 import { SelectField } from "@/components/ui/SelectField";
 
-const formSchema = z.object({
-  mileage: z.coerce
-    .number()
-    .int()
-    .positive("Informe o KM atual"),
-  brand: z.string().min(1, "Selecione a marca"),
-  composition: z.string().min(1, "Selecione o tipo"),
-  viscosity: z.string().min(1, "Selecione a viscosidade"),
-  packageType: z.string().min(1, "Selecione a embalagem"),
-  selectedTypes: z.array(z.number()).min(1, "Selecione ao menos um item"),
-});
+const OTHER_VISCOSITY = "Outra";
+
+const formSchema = z
+  .object({
+    mileage: z.coerce.number().int().positive("Informe o km atual no painel"),
+    brand: z.string().min(1, "Escolha a marca do óleo"),
+    composition: z.string().min(1, "Escolha o tipo do óleo"),
+    viscosity: z.string().min(1, "Escolha a viscosidade"),
+    customViscosity: z.string(),
+    packageType: z.string().min(1, "Escolha a embalagem"),
+    selectedTypes: z.array(z.number()).min(1, "Marque o que foi trocado"),
+  })
+  .superRefine((values, ctx) => {
+    if (values.viscosity === OTHER_VISCOSITY && !values.customViscosity.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["customViscosity"],
+        message: "Escreva a viscosidade",
+      });
+    }
+  });
 
 type FormInput = z.input<typeof formSchema>;
 type FormValues = z.infer<typeof formSchema>;
@@ -57,6 +79,7 @@ const FIELD_ORDER: (keyof FormValues)[] = [
   "brand",
   "composition",
   "viscosity",
+  "customViscosity",
   "packageType",
   "selectedTypes",
 ];
@@ -67,7 +90,7 @@ const addMonths = (months: number) => {
   return date.toISOString();
 };
 
-/** Evita uma consulta da política de troca a cada dígito do KM. */
+/** Evita uma consulta da política de troca a cada dígito do km. */
 const useDebouncedValue = <T,>(value: T, delayMs = 500) => {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -77,17 +100,13 @@ const useDebouncedValue = <T,>(value: T, delayMs = 500) => {
   return debounced;
 };
 
-const formatMileageInput = (value: number) =>
-  value ? formatKm(value).replace(" km", "") : "";
+const digitsToNumber = (text: string) => Number(text.replace(/\D/g, "")) || 0;
+const kmInput = (value: number) => (value ? formatKm(value).replace(" km", "") : "");
 
-export default function LabelScreen() {
+/** P04 Nova troca (também para placa sem cadastro, vinda do P06). */
+export default function NewLabelScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{
-    vehicleId?: string;
-    licensePlate?: string;
-  }>();
-
-  const vehicleId = params.vehicleId ?? "";
+  const params = useLocalSearchParams<{ licensePlate?: string }>();
   const licensePlate = params.licensePlate ?? "";
 
   const [employeeId, setEmployeeId] = useState("");
@@ -99,301 +118,478 @@ export default function LabelScreen() {
       .finally(() => setIsLoadingUser(false));
   }, []);
 
-  const { data: employee, isLoading: isLoadingEmployee } =
-    useEmployeeById(employeeId);
-  // Mesma fonte do Painel, para o modelo exibido ser igual nas duas telas.
-  const { data: vehicle } = useVehicleByLicensePlate(licensePlate);
+  const { data: employee, isLoading: isLoadingEmployee } = useEmployeeById(employeeId);
+  const {
+    data: vehicle,
+    error: vehicleError,
+    isLoading: isLoadingVehicle,
+    refetch: refetchVehicle,
+  } = useVehicleByLicensePlate(licensePlate);
+  const { data: customer } = useCustomerById(vehicle?.customerId ?? "");
 
-  const { control, handleSubmit, watch, setValue, formState } = useForm<
-    FormInput,
-    any,
-    FormValues
-  >({
+  const lastLabel = useMemo(() => sortLabelsNewestFirst(vehicle?.labels)[0], [vehicle]);
+
+  const { handleSubmit, watch, setValue, formState } = useForm<FormInput, any, FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       mileage: 0,
       brand: "",
       composition: "",
       viscosity: "",
+      customViscosity: "",
       packageType: "",
       selectedTypes: [],
     },
   });
-  const { errors } = formState;
+  const { errors, isSubmitted } = formState;
+  const validate = { shouldValidate: isSubmitted };
 
-  const selectedBrand = watch("brand");
-  const selectedComposition = watch("composition");
-  const selectedViscosity = watch("viscosity");
-  const selectedPackageType = watch("packageType");
+  const mileage = Number(watch("mileage")) || 0;
+  const brand = watch("brand");
+  const composition = watch("composition");
+  const viscosity = watch("viscosity");
+  const customViscosity = watch("customViscosity");
+  const packageType = watch("packageType");
   const selectedTypes = watch("selectedTypes");
 
   const { data: brands, isLoading: isLoadingBrands } = useBrands();
-  const { data: compositions, isLoading: isLoadingCompositions } =
-    useCompositions(selectedBrand || undefined);
-  const { data: viscosities, isLoading: isLoadingViscosities } =
-    useViscosities(selectedComposition || undefined);
-  const { data: packageTypes, isLoading: isLoadingPackageTypes } =
-    usePackageTypes();
+  // Só os itens que a loja presta: a API recusa (400) item fora dessa lista.
+  // Sem a lista (carregando ou erro), mostra todos.
+  const { data: companyServiceIds } = useCompanyServiceIds(employee?.companyId);
+  const typeOptions = useMemo(
+    () =>
+      companyServiceIds
+        ? MAINTENANCE_TYPE_OPTIONS.filter((option) => companyServiceIds.includes(option.value))
+        : MAINTENANCE_TYPE_OPTIONS,
+    [companyServiceIds],
+  );
+  const { data: compositions } = useCompositions(brand || undefined);
+  const { data: viscosities } = useViscosities(composition || undefined);
+  const { data: packageTypes } = usePackageTypes();
 
-  const debouncedMileage = useDebouncedValue(Number(watch("mileage")) || 0);
+  const viscosityOptions = useMemo(
+    () => [...(viscosities ?? []).map((v) => v.name), OTHER_VISCOSITY],
+    [viscosities],
+  );
+
+  // Ao trocar o tipo, a viscosidade escolhida pode não existir mais.
+  useEffect(() => {
+    if (!viscosities || !viscosity || viscosity === OTHER_VISCOSITY) return;
+    if (!viscosities.some((v) => v.name === viscosity)) setValue("viscosity", "");
+  }, [viscosities, viscosity, setValue]);
+
+  // Próxima troca: a do óleo do motor, ou do primeiro item marcado.
+  const debouncedMileage = useDebouncedValue(mileage);
   const nextChangeQueries = useNextChangePolicies(
     selectedTypes,
     debouncedMileage,
-    selectedComposition || undefined,
+    composition || undefined,
   );
+  const headlineType = selectedTypes.includes(1)
+    ? 1
+    : [...selectedTypes].sort((a, b) => a - b)[0];
+  const headlineQuery =
+    headlineType !== undefined ? nextChangeQueries[selectedTypes.indexOf(headlineType)] : undefined;
+  const policy = headlineQuery?.data;
 
-  const { mutateAsync: createLabelMutation, isPending: isSaving } =
-    useCreateLabel();
+  const [isEditingDeadline, setIsEditingDeadline] = useState(false);
+  const [customNextKm, setCustomNextKm] = useState(0);
+  const nextKm = isEditingDeadline && customNextKm > 0
+    ? customNextKm
+    : policy?.suggestedAbsoluteNextChangeInKm;
+  const nextDate = policy ? formatDate(addMonths(policy.intervalMonths)) : undefined;
+
+  const [isKmFocused, setIsKmFocused] = useState(false);
+
+  // Regras de km, mostradas embaixo de cada campo e que bloqueiam o salvar.
+  // O backend recusa km menor que o atual do carro ou o da última avaliação.
+  const minMileage = Math.max(
+    lastLabel?.mileage ?? 0,
+    vehicle?.currentMileage ?? 0,
+    vehicle?.lastEvaluationMileage ?? 0,
+  );
+  const mileageError =
+    minMileage > 0 && mileage > 0 && mileage < minMileage
+      ? `O km atual não pode ser menor que o último registrado (${formatKm(minMileage)}).`
+      : undefined;
+  // Só vale com algum item marcado: sem itens o campo não aparece, e o salvar
+  // mostra "Falta preencher" em vez de ficar bloqueado sem explicação.
+  const nextKmError =
+    isEditingDeadline && selectedTypes.length > 0 && customNextKm > 0 && customNextKm <= mileage
+      ? `A próxima troca precisa ser maior que o km atual (${formatKm(mileage)}).`
+      : undefined;
+
+  const { mutateAsync: createLabel, isPending: isSaving } = useCreateLabel();
 
   const toggleType = (value: number) => {
     const next = selectedTypes.includes(value)
       ? selectedTypes.filter((v) => v !== value)
       : [...selectedTypes, value];
-    setValue("selectedTypes", next, { shouldValidate: formState.isSubmitted });
+    setValue("selectedTypes", next, validate);
   };
 
   const onInvalid = (formErrors: FieldErrors<FormInput>) => {
     const messages = FIELD_ORDER.map((field) => formErrors[field]?.message)
       .filter((m): m is string => !!m)
       .map((m) => `• ${m}`);
-    Alert.alert("Campos faltando", messages.join("\n"));
+    Alert.alert("Falta preencher", messages.join("\n"));
   };
 
   const onSubmit = async (values: FormValues) => {
     if (!employee?.companyId) {
-      Alert.alert(
-        "Erro ao salvar",
-        "Não foi possível identificar a loja do funcionário. Saia e entre novamente.",
-      );
+      Alert.alert("Erro ao salvar", "Não foi possível identificar a sua loja. Saia e entre de novo.");
       return;
     }
-    if (!vehicleId) {
-      Alert.alert(
-        "Erro ao salvar",
-        "Veículo não identificado. Volte e busque a placa novamente.",
-      );
+    if (!vehicle) {
+      Alert.alert("Placa sem cadastro", "A etiqueta só pode ser registrada em carros cadastrados.");
+      return;
+    }
+    // As mensagens já aparecem embaixo dos campos; aqui só não deixa salvar.
+    if (values.mileage < minMileage) return;
+    const overrideKm = isEditingDeadline && customNextKm > 0 ? customNextKm : undefined;
+    if (overrideKm !== undefined && overrideKm <= values.mileage) return;
+
+    // Cada item leva o km da próxima troca da sua política (o backend exige
+    // nextChangeInKm > 0). Espera as políticas que ainda estão carregando.
+    if (nextChangeQueries.some((query) => query.isPending && query.fetchStatus !== "idle")) {
+      Alert.alert("Calculando a próxima troca", "Aguarde um instante e salve de novo.");
+      return;
+    }
+    const policyKmByType = new Map(
+      selectedTypes.map((type, index) => {
+        const itemPolicy = nextChangeQueries[index]?.data;
+        return [
+          type,
+          itemPolicy ? values.mileage + itemPolicy.suggestedNextChangeInKm : undefined,
+        ] as const;
+      }),
+    );
+
+    const finalViscosity =
+      values.viscosity === OTHER_VISCOSITY ? values.customViscosity.trim() : values.viscosity;
+    const types = values.selectedTypes
+      .filter((type) => typeOptions.some((option) => option.value === type))
+      .sort((a, b) => a - b);
+    if (types.length === 0) {
+      Alert.alert("Falta preencher", "• Marque o que foi trocado");
       return;
     }
 
+    const savedNextKm =
+      overrideKm ?? (headlineType !== undefined ? policyKmByType.get(headlineType) : undefined);
+
     try {
-      await createLabelMutation({
-        vehicleId,
+      await createLabel({
+        vehicleId: vehicle.id,
         licensePlate,
         params: {
           companyId: employee.companyId,
           employeeId,
           mileage: values.mileage,
-          itemsApplied: values.selectedTypes.map((maintenanceType) => ({
+          itemsApplied: types.map((maintenanceType) => ({
             maintenanceType,
             brand: values.brand,
             composition: values.composition,
-            viscosity: values.viscosity,
+            viscosity: finalViscosity,
             type: values.packageType,
+            nextChangeInKm:
+              maintenanceType === headlineType && overrideKm !== undefined
+                ? overrideKm
+                : policyKmByType.get(maintenanceType),
           })),
         },
       });
 
-      Alert.alert("Etiqueta registrada", "A etiqueta foi registrada com sucesso.");
-      router.back();
-    } catch (error: any) {
-      console.log("[Label] erro ao salvar:", {
-        status: error?.response?.status,
-        data: error?.response?.data,
-        code: error?.code,
+      const names = types
+        .map((providedServiceId) =>
+          getMaintenanceTypeLabel({ providedServiceId, maintenanceTypeName: null }),
+        )
+        .filter((name): name is string => !!name);
+
+      router.replace({
+        pathname: "/home/saved",
+        params: {
+          licensePlate,
+          customerName: firstName(customer?.name),
+          registered: "1",
+          oil: oilSentence({
+            brand: values.brand,
+            viscosity: finalViscosity,
+            composition: values.composition,
+          }),
+          items: itemsSentence(names),
+          km: formatKm(values.mileage),
+          next: [savedNextKm ? formatKm(savedNextKm) : null, nextDate].filter(Boolean).join(" ou "),
+        },
       });
-      Alert.alert(
-        "Erro ao salvar",
-        getApiErrorMessage(error, "Não foi possível salvar a etiqueta."),
-      );
+    } catch (error) {
+      Alert.alert("Erro ao salvar", getApiErrorMessage(error, "Não foi possível salvar a etiqueta."));
     }
   };
 
-  if (isLoadingUser || (!!employeeId && isLoadingEmployee)) {
+  if (isLoadingUser || (!!employeeId && isLoadingEmployee) || isLoadingVehicle) {
+    return <LoadingState message="Carregando..." />;
+  }
+
+  if (!vehicle) {
     return (
-      <LoadingState message="Carregando formulário..." />
+      <LoadingState
+        message={
+          isNotFoundError(vehicleError)
+            ? "Placa sem cadastro: a etiqueta só pode ser registrada em carros cadastrados."
+            : getApiErrorMessage(vehicleError, "Não foi possível carregar a placa.")
+        }
+        onRetry={() => (isNotFoundError(vehicleError) ? router.back() : refetchVehicle())}
+      />
     );
   }
 
-  const modelText = vehicle
-    ? `${vehicle.model} ${vehicle.year}`.trim()
-    : "Modelo não informado";
+  // Campo do prazo alterado. Também aparece enquanto o prazo é recalculado
+  // (o km atual mudou): o campo e o erro embaixo dele continuam na tela, senão
+  // o salvar ficava bloqueado sem mostrar o motivo.
+  const deadlineEditor = isEditingDeadline && (
+    <View style={styles.deadlineEditor}>
+      <Text style={styles.darkLabel} nativeID="next-km-label">
+        Km da próxima troca
+      </Text>
+      <TextInput
+        style={[styles.darkInput, !!nextKmError && styles.fieldError]}
+        value={kmInput(customNextKm)}
+        onChangeText={(text) => setCustomNextKm(digitsToNumber(text))}
+        placeholder={policy ? kmInput(policy.suggestedAbsoluteNextChangeInKm) : "0"}
+        placeholderTextColor={Colors.textLight}
+        keyboardType="number-pad"
+        accessibilityLabelledBy="next-km-label"
+        maxLength={9}
+      />
+      {!!nextKmError && <Text style={styles.darkErrorText}>{nextKmError}</Text>}
+    </View>
+  );
+
+  const subtitle = [formatVehicleName(vehicle), customer?.name].filter(Boolean).join(" · ");
 
   return (
-    <View style={styles.container}>
+    <SafeScreen>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingTop: 12 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.plateBadge}>
-          <Text style={styles.plateBadgeText}>{licensePlate}</Text>
+        <View style={styles.header}>
+          <BackButton onPress={() => router.back()} />
+          <View style={styles.headerText}>
+            <Text style={styles.h1}>Nova troca</Text>
+            <Text style={styles.headerSub} numberOfLines={2}>
+              {subtitle}
+            </Text>
+          </View>
+          <Plate plate={licensePlate} small />
         </View>
-        <Text style={styles.modelText}>{modelText}</Text>
 
-        <Text style={styles.fieldLabel}>KM atual</Text>
-        <Controller
-          control={control}
-          name="mileage"
-          render={({ field }) => (
-            <View
-              style={[styles.mileageField, !!errors.mileage && styles.fieldError]}
-            >
-              <TextInput
-                style={styles.mileageInput}
-                placeholder="0"
-                placeholderTextColor={Colors.textLight}
-                keyboardType="number-pad"
-                autoComplete="off"
-                importantForAutofill="no"
-                value={formatMileageInput(Number(field.value) || 0)}
-                onChangeText={(text) =>
-                  field.onChange(Number(text.replace(/\D/g, "")) || 0)
-                }
-                maxLength={9}
-              />
-              <Text style={styles.mileageSuffix}>km</Text>
-            </View>
+        <Block title="KM DO CARRO">
+          <Text style={styles.fieldLabel} nativeID="km-label">
+            Km atual no painel
+          </Text>
+          <View
+            style={[
+              styles.kmField,
+              isKmFocused && styles.kmFieldFocused,
+              !!(errors.mileage || mileageError) && styles.fieldError,
+            ]}
+          >
+            <TextInput
+              style={styles.kmInput}
+              value={kmInput(mileage)}
+              onChangeText={(text) => setValue("mileage", digitsToNumber(text), validate)}
+              onFocus={() => setIsKmFocused(true)}
+              onBlur={() => setIsKmFocused(false)}
+              placeholder="0"
+              placeholderTextColor={Colors.inputBorder}
+              keyboardType="number-pad"
+              autoComplete="off"
+              importantForAutofill="no"
+              accessibilityLabelledBy="km-label"
+              maxLength={9}
+            />
+            <Text style={styles.kmSuffix}>km</Text>
+          </View>
+          {!!(errors.mileage || mileageError) && (
+            <Text style={styles.errorText}>{errors.mileage?.message ?? mileageError}</Text>
           )}
-        />
-        {!!errors.mileage && (
-          <Text style={styles.errorText}>{errors.mileage.message}</Text>
-        )}
+          <Text style={styles.hint}>
+            {lastLabel
+              ? `Última troca: ${formatKm(lastLabel.mileage)} em ${formatDate(lastLabel.createdAt)}.`
+              : "Primeira troca registrada nesta placa."}
+          </Text>
+        </Block>
 
-        <Text style={styles.sectionTitle}>Óleo</Text>
-        <View style={styles.selectGrid}>
-          <SelectField
-            label="Marca"
-            value={selectedBrand}
-            options={(brands ?? []).map((b) => b.name)}
-            loading={isLoadingBrands}
-            error={errors.brand?.message}
-            onSelect={(value) => {
-              if (value === selectedBrand) return;
-              setValue("brand", value, { shouldValidate: formState.isSubmitted });
-              setValue("composition", "");
-              setValue("viscosity", "");
-            }}
-          />
-          <SelectField
-            label="Tipo"
-            value={selectedComposition}
+        <Block title="ÓLEO USADO">
+          <View style={styles.selectRow}>
+            <SelectField
+              label="Marca"
+              value={brand}
+              options={(brands ?? []).map((b) => b.name)}
+              loading={isLoadingBrands}
+              error={errors.brand?.message}
+              onSelect={(value) => setValue("brand", value, validate)}
+            />
+          </View>
+
+          <Text style={styles.fieldLabel}>Tipo</Text>
+          <ChoiceGroup
             options={(compositions ?? []).map((c) => c.name)}
-            loading={isLoadingCompositions}
-            disabled={!selectedBrand}
-            error={errors.composition?.message}
-            onSelect={(value) => {
-              if (value === selectedComposition) return;
-              setValue("composition", value, {
-                shouldValidate: formState.isSubmitted,
-              });
-              setValue("viscosity", "");
-            }}
+            value={composition}
+            onChange={(value) => setValue("composition", value, validate)}
           />
-          <SelectField
-            label="Viscosidade"
-            value={selectedViscosity}
-            options={(viscosities ?? []).map((v) => v.name)}
-            loading={isLoadingViscosities}
-            disabled={!selectedComposition}
-            error={errors.viscosity?.message}
-            onSelect={(value) =>
-              setValue("viscosity", value, {
-                shouldValidate: formState.isSubmitted,
-              })
-            }
-          />
-          <SelectField
-            label="Embalagem"
-            value={selectedPackageType}
+          {!!errors.composition && <Text style={styles.errorText}>{errors.composition.message}</Text>}
+
+          <Text style={styles.fieldLabel}>Viscosidade</Text>
+          {composition ? (
+            <ChoiceGroup
+              options={viscosityOptions}
+              value={viscosity}
+              onChange={(value) => setValue("viscosity", value, validate)}
+            />
+          ) : (
+            <Text style={styles.hint}>Escolha o tipo para ver as viscosidades.</Text>
+          )}
+          {viscosity === OTHER_VISCOSITY && (
+            <TextInput
+              style={[styles.textInput, !!errors.customViscosity && styles.fieldError]}
+              value={customViscosity}
+              onChangeText={(text) => setValue("customViscosity", text.toUpperCase(), validate)}
+              placeholder="Ex.: 0W-16"
+              placeholderTextColor={Colors.textLight}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              accessibilityLabel="Outra viscosidade"
+            />
+          )}
+          {!!(errors.viscosity || errors.customViscosity) && (
+            <Text style={styles.errorText}>
+              {errors.viscosity?.message ?? errors.customViscosity?.message}
+            </Text>
+          )}
+
+          <Text style={styles.fieldLabel}>Embalagem</Text>
+          <ChoiceGroup
             options={(packageTypes ?? []).map((p) => p.name)}
-            loading={isLoadingPackageTypes}
-            error={errors.packageType?.message}
-            onSelect={(value) =>
-              setValue("packageType", value, {
-                shouldValidate: formState.isSubmitted,
-              })
-            }
+            value={packageType}
+            onChange={(value) => setValue("packageType", value, validate)}
           />
-        </View>
+          {!!errors.packageType && <Text style={styles.errorText}>{errors.packageType.message}</Text>}
+        </Block>
 
-        <View style={styles.metaRow}>
-          <View style={styles.metaBox}>
-            <Text style={styles.fieldLabel}>Loja</Text>
-            <Text style={styles.metaValue}>{employee?.companyName ?? "—"}</Text>
-          </View>
-          <View style={styles.metaBox}>
-            <Text style={styles.fieldLabel}>Funcionário</Text>
-            <Text style={styles.metaValue}>{employee?.name ?? "—"}</Text>
-          </View>
-        </View>
-
-        <Text style={styles.sectionTitle}>Itens trocados</Text>
-        <View style={styles.itemsList}>
-          {MAINTENANCE_TYPE_OPTIONS.map((option) => {
-            const isOn = selectedTypes.includes(option.value);
-            return (
-              <View key={option.value} style={styles.itemRow}>
-                <Text style={styles.itemLabel}>{option.label}</Text>
-                <Switch
-                  value={isOn}
-                  onValueChange={() => toggleType(option.value)}
-                  trackColor={{ false: Colors.border, true: Colors.primary }}
-                  thumbColor={Colors.cardBg}
-                  ios_backgroundColor={Colors.border}
-                />
-              </View>
-            );
-          })}
-        </View>
-
-        {!!errors.selectedTypes && (
-          <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
-        )}
-
-        {selectedTypes.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>Próxima troca</Text>
-            <View style={styles.nextChangeCard}>
-              {debouncedMileage <= 0 ? (
-                <Text style={styles.nextChangeHint}>
-                  Informe o KM atual para calcular a próxima troca.
-                </Text>
-              ) : (
-                MAINTENANCE_TYPE_OPTIONS.filter((option) =>
-                  selectedTypes.includes(option.value),
-                ).map((option) => {
-                  const query =
-                    nextChangeQueries[selectedTypes.indexOf(option.value)];
-                  const policy = query?.data;
-                  return (
-                    <View key={option.value} style={styles.nextChangeRow}>
-                      <Text style={styles.nextChangeLabel}>{option.label}</Text>
-                      <Text style={styles.nextChangeValue}>
-                        {policy
-                          ? `${formatDate(addMonths(policy.intervalMonths))} ou ${formatKm(policy.suggestedAbsoluteNextChangeInKm)}`
-                          : query?.isError
-                            ? "Indisponível"
-                            : "Calculando..."}
-                      </Text>
-                    </View>
-                  );
-                })
-              )}
-              <Text style={styles.nextChangeHint}>
-                O que vencer primeiro (data ou KM).
+        <Block title="O QUE FOI TROCADO">
+          <View>
+            {typeOptions.length === 0 && (
+              <Text style={styles.errorText}>
+                Sua loja não tem itens de troca cadastrados. Fale com o suporte da UnionX.
               </Text>
-            </View>
-          </>
-        )}
-      </ScrollView>
+            )}
+            {typeOptions.map((option, index) => {
+              const checked = selectedTypes.includes(option.value);
+              return (
+                <Pressable
+                  key={option.value}
+                  style={[styles.itemRow, index > 0 && styles.itemRowBorder]}
+                  onPress={() => toggleType(option.value)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={option.label}
+                >
+                  <Text style={styles.itemLabel}>{option.label}</Text>
+                  <Checkbox checked={checked} />
+                </Pressable>
+              );
+            })}
+          </View>
+          {!!errors.selectedTypes && (
+            <Text style={styles.errorText}>{errors.selectedTypes.message}</Text>
+          )}
+        </Block>
 
-      <View style={styles.footer}>
+        <Block title="PRÓXIMA TROCA" dark>
+          {selectedTypes.length === 0 ? (
+            <Text style={styles.darkHint}>Marque o que foi trocado para calcular a próxima troca.</Text>
+          ) : debouncedMileage <= 0 ? (
+            <Text style={styles.darkHint}>Informe o km atual para calcular a próxima troca.</Text>
+          ) : !policy ? (
+            <>
+              <Text style={styles.darkHint}>
+                {headlineQuery?.isError ? "Não foi possível calcular o prazo." : "Calculando..."}
+              </Text>
+              {deadlineEditor}
+            </>
+          ) : (
+            <>
+              <View style={styles.nextGrid}>
+                <View style={styles.nextCell}>
+                  <Text style={styles.darkHint}>Com</Text>
+                  <Text style={styles.nextValue}>{formatKm(nextKm)}</Text>
+                </View>
+                <View style={styles.nextCell}>
+                  <Text style={styles.darkHint}>ou até</Text>
+                  <Text style={styles.nextValue}>{nextDate}</Text>
+                </View>
+              </View>
+
+              {deadlineEditor}
+
+              <Text style={styles.darkHint}>
+                Prazo sugerido: km atual + {formatKm(policy.suggestedNextChangeInKm)} ou{" "}
+                {policy.intervalMonths} meses. Confira o manual do carro.
+              </Text>
+              <TouchableOpacity
+                style={styles.deadlineLink}
+                onPress={() => {
+                  setCustomNextKm(isEditingDeadline ? 0 : policy.suggestedAbsoluteNextChangeInKm);
+                  setIsEditingDeadline((open) => !open);
+                }}
+                hitSlop={8}
+              >
+                <Text style={styles.deadlineLinkText}>
+                  {isEditingDeadline ? "Usar prazo sugerido" : "Alterar prazo"}
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </Block>
+
+        <Text style={styles.signature}>
+          Registrado por <Text style={styles.signatureStrong}>{firstName(employee?.name) || "—"}</Text>
+          {" · "}
+          <Text style={styles.signatureStrong}>{employee?.companyName ?? "—"}</Text>
+        </Text>
+
         <Button
           title="Salvar etiqueta"
           onPress={handleSubmit(onSubmit, onInvalid)}
           loading={isSaving}
+          disabled={!!mileageError || !!nextKmError}
+          style={styles.saveButton}
+          textStyle={styles.saveButtonText}
         />
-      </View>
+      </ScrollView>
+    </SafeScreen>
+  );
+}
+
+function Block({
+  title,
+  dark = false,
+  children,
+}: {
+  title: string;
+  dark?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.block, dark && styles.blockDark]}>
+      <Text style={[styles.blockTitle, dark && styles.blockTitleDark]}>{title}</Text>
+      {children}
     </View>
   );
 }
@@ -403,154 +599,197 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  nextChangeCard: {
-    backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    gap: Spacing.sm,
+  content: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 12,
   },
-  nextChangeRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: Spacing.sm,
-  },
-  nextChangeLabel: {
-    flex: 1,
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.sm,
-    color: Colors.textPrimary,
-  },
-  nextChangeValue: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.sm,
-    color: Colors.badgeDark,
-  },
-  nextChangeHint: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-  },
-  scrollContent: {
-    padding: Spacing.lg,
-    paddingBottom: Spacing.xl,
-  },
-  plateBadge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    marginBottom: Spacing.sm,
-  },
-  plateBadgeText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
-    letterSpacing: 2,
-    color: Colors.badgeDark,
-  },
-  modelText: {
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.lg,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.lg,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
-    marginTop: Spacing.lg,
-    marginBottom: Spacing.sm,
-  },
-  fieldLabel: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  mileageField: {
+  header: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+  },
+  headerText: {
+    flex: 1,
+  },
+  h1: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.88,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
+  },
+  headerSub: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  block: {
     backgroundColor: Colors.cardBg,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    minHeight: 52,
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+  },
+  blockDark: {
+    backgroundColor: Colors.badgeDark,
+    borderColor: Colors.badgeDark,
+  },
+  blockTitle: {
+    fontFamily: Fonts.heading,
+    fontSize: 12,
+    letterSpacing: 3.6,
+    color: Colors.primary,
+  },
+  blockTitleDark: {
+    color: Colors.success,
+  },
+  fieldLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  kmField: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 54,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
+    borderRadius: 14,
+    backgroundColor: Colors.cardBg,
+  },
+  kmFieldFocused: {
+    borderWidth: 2.5,
+    borderColor: Colors.primary,
   },
   fieldError: {
     borderColor: Colors.error,
   },
-  mileageInput: {
+  kmInput: {
     flex: 1,
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.xl,
-    color: Colors.badgeDark,
-    paddingVertical: Spacing.sm,
+    minWidth: 0,
+    height: "100%",
+    paddingHorizontal: 16,
+    paddingVertical: 0,
+    fontFamily: Fonts.display,
+    fontSize: 24,
+    color: Colors.textPrimary,
   },
-  mileageSuffix: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.md,
+  kmSuffix: {
+    paddingHorizontal: 16,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
     color: Colors.textSecondary,
   },
-  selectGrid: {
+  hint: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  selectRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.sm,
   },
-  metaRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
-    marginTop: Spacing.lg,
-  },
-  metaBox: {
-    flex: 1,
-  },
-  metaValue: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.sm,
+  textInput: {
+    height: 52,
+    borderWidth: 1.5,
+    borderColor: Colors.inputBorder,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    fontFamily: Fonts.bodyBold,
+    fontSize: 17,
     color: Colors.textPrimary,
     backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.sm,
-  },
-  itemsList: {
-    gap: Spacing.sm,
   },
   itemRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.cardBg,
+    gap: 12,
+    minHeight: 48,
+  },
+  itemRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
   itemLabel: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.md,
+    flex: 1,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  nextGrid: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  nextCell: {
+    flex: 1,
+  },
+  nextValue: {
+    fontFamily: Fonts.heading,
+    fontSize: 22,
+    color: "#FFFFFF",
+  },
+  darkHint: {
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#B9C6E0",
+  },
+  deadlineEditor: {
+    gap: 6,
+  },
+  darkLabel: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 14,
+    color: Colors.onDark,
+  },
+  darkInput: {
+    height: 50,
+    borderWidth: 1.5,
+    borderColor: Colors.success,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    fontFamily: Fonts.display,
+    fontSize: 20,
+    color: "#FFFFFF",
+  },
+  deadlineLink: {
+    alignSelf: "flex-start",
+    paddingVertical: 4,
+  },
+  deadlineLinkText: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 15,
+    color: Colors.success,
+    textDecorationLine: "underline",
+  },
+  signature: {
+    paddingHorizontal: 4,
+    fontFamily: Fonts.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  signatureStrong: {
+    fontFamily: Fonts.bodyBold,
     color: Colors.textPrimary,
   },
   errorText: {
-    fontFamily: Fonts.body,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13,
     color: Colors.error,
-    fontSize: FontSizes.sm,
-    marginTop: Spacing.xs,
   },
-  footer: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    backgroundColor: Colors.background,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-    paddingBottom: Spacing.md,
+  /** Mesmo erro, num tom mais claro para ler no bloco escuro. */
+  darkErrorText: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 13,
+    color: "#FF8A80",
+  },
+  saveButton: {
+    minHeight: 58,
+  },
+  saveButtonText: {
+    fontSize: 18,
+    letterSpacing: 1.1,
   },
 });

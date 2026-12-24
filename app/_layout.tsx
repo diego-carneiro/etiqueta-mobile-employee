@@ -8,16 +8,20 @@ import {
   useFonts,
   Oxanium_600SemiBold,
   Oxanium_700Bold,
+  Oxanium_800ExtraBold,
 } from "@expo-google-fonts/oxanium";
 import {
   Manrope_400Regular,
   Manrope_500Medium,
   Manrope_600SemiBold,
   Manrope_700Bold,
+  Manrope_800ExtraBold,
 } from "@expo-google-fonts/manrope";
 
 import { queryClient } from "../src/api/queryClient";
 import { authStorage } from "../src/api/authStorage";
+import { useAppFocusRefetch } from "../src/api/appFocus";
+import { endSession, onSessionEnded } from "../src/api/session";
 import Splash from "./Splash";
 
 SplashScreen.preventAutoHideAsync();
@@ -30,13 +34,22 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     Oxanium_600SemiBold,
     Oxanium_700Bold,
+    Oxanium_800ExtraBold,
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
     Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
   // Se a fonte falhar, segue com a fonte do sistema em vez de travar no splash.
   const fontsReady = fontsLoaded || !!fontError;
+  useAppFocusRefetch();
+
+  // Sessão encerrada (401 da API ou "Sair"): volta para o login.
+  useEffect(
+    () => onSessionEnded(() => router.replace("/(auth)/login")),
+    [router],
+  );
 
   useEffect(() => {
     async function prepare() {
@@ -57,7 +70,11 @@ export default function RootLayout() {
 
     async function syncAuthWithRoute() {
       try {
-        const token = await authStorage.getToken();
+        // Token vencido (sessionTimeout do login) conta como deslogado.
+        const token = await authStorage.getValidToken();
+        if (!token && (await authStorage.getToken())) {
+          await endSession();
+        }
         const isAuthenticated = !!token;
         const inAuthGroup = segments[0] === "(auth)";
 

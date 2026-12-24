@@ -1,11 +1,15 @@
 import { Stack } from "expo-router";
-import { stackScreenOptions } from "@/src/navigation/stackScreenOptions";
+import { Colors } from "@/src/constants/Styles";
 
 export default function HistoryStackLayout() {
   return (
-    <Stack screenOptions={stackScreenOptions}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="label-detail" options={{ title: "Etiqueta" }} />
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: Colors.background },
+      }}
+    >
+      <Stack.Screen name="index" />
     </Stack>
   );
 }

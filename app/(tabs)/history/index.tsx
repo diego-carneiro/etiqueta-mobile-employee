@@ -4,155 +4,172 @@ import {
   FlatList,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, Search, X } from "lucide-react-native";
-import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Shadows,
-  Spacing,
-} from "@/src/constants/Styles";
 import { authStorage } from "@/src/api/authStorage";
-import { useEmployeeLabelsLookupInfinite } from "@/src/api/hooks/useLabels";
-import type { LabelLookup } from "@/src/api/services/labelsService";
+import { useEmployeeById } from "@/src/api/hooks/useEmployee";
+import { useLabelsCount, useLabelsInfinite } from "@/src/api/hooks/useLabels";
+import type { Label, LabelsQueryParams } from "@/src/api/services/labelsService";
+import { Colors, Fonts } from "@/src/constants/Styles";
+import { formatDayTime, serviceSummary } from "@/src/utils/format";
+import { lastDaysStart, monthLabelsFilter, todayStart } from "@/src/utils/periods";
 import { LoadingState } from "@/components/ui/LoadingState";
+import { PageTitle } from "@/components/ui/Brand";
+import { FilterPill } from "@/components/ui/Choice";
 
-const PLATE_LENGTH = 7;
+type Period = "today" | "week" | "month";
 
-const normalizePlate = (value: string) =>
-  value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, PLATE_LENGTH);
+const PERIODS: {
+  id: Period;
+  label: string;
+  filter: (employeeId: string) => LabelsQueryParams;
+}[] = [
+  { id: "today", label: "Hoje", filter: (id) => ({ EmployeeId: id, DateFrom: todayStart() }) },
+  { id: "week", label: "7 dias", filter: (id) => ({ EmployeeId: id, DateFrom: lastDaysStart(7) }) },
+  // Correção 3: mês atual, o mesmo filtro do "etiquetas este mês" do Perfil.
+  { id: "month", label: "Mês", filter: monthLabelsFilter },
+];
 
-export default function HistoryScreen() {
+/** P08 Etiquetas registradas pelo funcionário logado no período. */
+export default function StoreLabelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [employeeId, setEmployeeId] = useState("");
-  const [search, setSearch] = useState("");
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
+  const [period, setPeriod] = useState<Period>("today");
 
   useEffect(() => {
-    authStorage.getUserId().then((id) => setEmployeeId(id ?? ""));
+    authStorage
+      .getUserId()
+      .then((id) => setEmployeeId(id ?? ""))
+      .finally(() => setIsLoadingUser(false));
   }, []);
 
-  // Placa completa: filtra no servidor. Parcial: filtra o que já foi carregado.
-  const serverPlate = search.length === PLATE_LENGTH ? search : "";
+  const employeeQuery = useEmployeeById(employeeId);
+  const employee = employeeQuery.data;
+  // Ajustes 5.1 e 5.2: lista e contadores só do funcionário logado.
+  const enabled = !!employeeId;
+
+  const filters = useMemo(
+    () =>
+      Object.fromEntries(
+        PERIODS.map((p) => [p.id, p.filter(employeeId)]),
+      ) as Record<Period, LabelsQueryParams>,
+    [employeeId],
+  );
+
+  const countQueries = {
+    today: useLabelsCount(filters.today, enabled),
+    week: useLabelsCount(filters.week, enabled),
+    month: useLabelsCount(filters.month, enabled),
+  };
+  const counts = {
+    today: countQueries.today.data,
+    week: countQueries.week.data,
+    month: countQueries.month.data,
+  };
 
   const {
     data,
     isLoading,
     isError,
-    isFetchingNextPage,
-    hasNextPage,
+    refetch,
+    isRefetching,
     fetchNextPage,
-  } = useEmployeeLabelsLookupInfinite(employeeId, serverPlate);
+    hasNextPage,
+    isFetchingNextPage,
+  } = useLabelsInfinite(filters[period], enabled);
 
-  const items = useMemo(() => {
-    const all = data?.pages.flatMap((page) => page.data ?? []) ?? [];
-    if (!search || serverPlate) return all;
-    return all.filter((item) =>
-      normalizePlate(item.licensePlate ?? "").includes(search),
-    );
-  }, [data, search, serverPlate]);
+  const labels = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
 
-  const renderItem = ({ item }: { item: LabelLookup }) => (
-    <TouchableOpacity
-      style={styles.row}
-      activeOpacity={0.7}
-      onPress={() =>
-        router.push({
-          pathname: "/history/label-detail",
-          params: {
-            labelId: item.labelId,
-            licensePlate: item.licensePlate ?? "",
-          },
-        })
-      }
-    >
-      <View style={styles.rowInfo}>
-        <View style={styles.rowTop}>
-          <Text style={styles.rowPlate}>{item.licensePlate ?? "—"}</Text>
-          <Text style={styles.rowDate}>
-            {[item.generatedDate, item.generatedTime].filter(Boolean).join(" · ")}
-          </Text>
-        </View>
-        <Text style={styles.rowCustomer} numberOfLines={1}>
-          {item.customerName ?? "Cliente não informado"}
-        </Text>
-        {!!item.vehicleName && (
-          <Text style={styles.rowVehicle} numberOfLines={1}>
-            {item.vehicleName}
-          </Text>
-        )}
-      </View>
-      <ChevronRight size={20} color={Colors.textLight} />
-    </TouchableOpacity>
-  );
+  // Correção 4: só abre com a loja e os números dos filtros prontos (se uma
+  // consulta falhar, mostra a tela com o que tiver em vez de travar aqui).
+  const isLoadingScreen =
+    isLoadingUser ||
+    (enabled &&
+      [employeeQuery, ...Object.values(countQueries)].some((q) => q.isPending && !q.isError));
+
+  const openPlate = (label: Label) => {
+    if (!label.vehicleLicensePlate) return;
+    router.push({
+      pathname: "/home/customer-info",
+      params: { licensePlate: label.vehicleLicensePlate },
+    });
+  };
+
+  if (isLoadingScreen) {
+    return <LoadingState message="Carregando etiquetas..." />;
+  }
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + Spacing.lg }]}>
-      <Text style={styles.title}>Histórico</Text>
-
-      <View style={styles.searchBox}>
-        <Search size={18} color={Colors.textSecondary} />
-        <TextInput
-          style={styles.searchInput}
-          value={search}
-          onChangeText={(text) => setSearch(normalizePlate(text))}
-          placeholder="Buscar por placa"
-          placeholderTextColor={Colors.textLight}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          autoComplete="off"
-          importantForAutofill="no"
-          maxLength={PLATE_LENGTH}
+    <View style={[styles.container, { paddingTop: insets.top + 20 }]}>
+      <View style={styles.top}>
+        <PageTitle
+          kicker={(employee?.companyName ?? " ").toUpperCase()}
+          title="Etiquetas registradas"
+          size={26}
         />
-        {!!search && (
-          <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
-            <X size={18} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        )}
+        <View style={styles.filters} accessibilityRole="radiogroup">
+          {PERIODS.map((p) => (
+            <FilterPill
+              key={p.id}
+              label={counts[p.id] === undefined ? p.label : `${p.label} · ${counts[p.id]}`}
+              selected={period === p.id}
+              onPress={() => setPeriod(p.id)}
+            />
+          ))}
+        </View>
       </View>
 
-      {isLoading || !employeeId ? (
-        <LoadingState message="Carregando histórico..." />
-      ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.labelId}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          onEndReachedThreshold={0.4}
-          onEndReached={() => {
-            if (hasNextPage && !isFetchingNextPage) {
-              fetchNextPage();
-            }
-          }}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
+      <FlatList
+        data={labels}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+        onRefresh={refetch}
+        refreshing={isRefetching && !isFetchingNextPage}
+        onEndReachedThreshold={0.4}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+        }}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            style={styles.row}
+            activeOpacity={0.7}
+            onPress={() => openPlate(item)}
+            accessibilityRole="button"
+          >
+            <View style={styles.rowLine}>
+              <Text style={styles.plate}>{item.vehicleLicensePlate ?? "—"}</Text>
+              <Text style={styles.time}>{formatDayTime(item.createdAt)}</Text>
+            </View>
+            <View style={styles.rowLine}>
+              <Text style={styles.service} numberOfLines={1}>
+                {serviceSummary(item.itemsApplied)}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
+        ListEmptyComponent={
+          isLoading || !enabled ? (
+            <ActivityIndicator color={Colors.primary} style={styles.loading} />
+          ) : (
+            <Text style={styles.empty}>
               {isError
-                ? "Não foi possível carregar o histórico."
-                : search
-                  ? "Nenhuma etiqueta encontrada para esta placa."
-                  : "Nenhuma etiqueta registrada ainda."}
+                ? "Não foi possível carregar as etiquetas."
+                : "Nenhuma etiqueta registrada neste período."}
             </Text>
-          }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator
-                color={Colors.primary}
-                style={styles.footerLoading}
-              />
-            ) : null
-          }
-        />
-      )}
+          )
+        }
+        ListFooterComponent={
+          isFetchingNextPage ? (
+            <ActivityIndicator color={Colors.primary} style={styles.loading} />
+          ) : null
+        }
+      />
     </View>
   );
 }
@@ -161,89 +178,61 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
   },
-  title: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.xxl,
-    color: Colors.badgeDark,
-    marginBottom: Spacing.md,
+  top: {
+    paddingHorizontal: 20,
+    gap: 14,
   },
-  searchBox: {
+  filters: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    backgroundColor: Colors.cardBg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    minHeight: 48,
-    marginBottom: Spacing.md,
+    flexWrap: "wrap",
+    gap: 8,
   },
-  searchInput: {
-    flex: 1,
-    fontFamily: Fonts.headingSemibold,
-    fontSize: FontSizes.md,
-    letterSpacing: 1.5,
-    color: Colors.badgeDark,
-    paddingVertical: Spacing.sm,
-  },
-  listContent: {
-    paddingBottom: Spacing.xl,
-  },
-  emptyText: {
-    fontFamily: Fonts.body,
-    color: Colors.textSecondary,
-    fontSize: FontSizes.sm,
-    textAlign: "center",
-    marginTop: Spacing.xl,
+  list: {
+    padding: 20,
+    paddingTop: 14,
+    gap: 10,
   },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
     backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    marginBottom: Spacing.sm,
-    ...Shadows.card,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 4,
   },
-  rowInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  rowTop: {
+  rowLine: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: Spacing.sm,
+    gap: 12,
   },
-  rowPlate: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.md,
-    color: Colors.badgeDark,
-    letterSpacing: 1.5,
-  },
-  rowDate: {
-    fontFamily: Fonts.bodyMedium,
-    fontSize: FontSizes.xs,
-    color: Colors.textSecondary,
-  },
-  rowCustomer: {
-    fontFamily: Fonts.bodySemibold,
-    fontSize: FontSizes.sm,
+  plate: {
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    letterSpacing: 1.8,
     color: Colors.textPrimary,
   },
-  rowVehicle: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
+  time: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 13,
     color: Colors.textSecondary,
   },
-  footerLoading: {
-    marginVertical: Spacing.md,
+  service: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  loading: {
+    marginTop: 24,
+  },
+  empty: {
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    color: Colors.textSecondary,
+    textAlign: "center",
+    marginTop: 24,
   },
 });

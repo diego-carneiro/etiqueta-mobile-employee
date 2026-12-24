@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
   getBrands,
+  getCompanyServices,
   getCompositions,
   getNextChangePolicy,
   getPackageTypes,
@@ -80,4 +81,15 @@ export const useNextChangePolicies = (
       enabled: currentMileage > 0,
       staleTime: 5 * 60 * 1000,
     })),
+  });
+
+/** Números (MaintenanceItemTypeEnum) dos serviços ativos da loja. */
+export const useCompanyServiceIds = (companyId?: string) =>
+  useQuery({
+    queryKey: queryKeys.catalogs.companyServices(companyId ?? ""),
+    queryFn: () => getCompanyServices(companyId as string),
+    enabled: !!companyId,
+    staleTime: 5 * 60 * 1000,
+    select: (services) =>
+      services.filter((s) => s.isActive).map((s) => s.providedServiceId),
   });

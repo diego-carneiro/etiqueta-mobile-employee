@@ -6,6 +6,8 @@ export interface Employee {
   companyName: string | null;
   name: string | null;
   email: string | null;
+  /** CPF do funcionário (no backend, `taxId`). */
+  taxId: string | null;
   isActive: boolean;
   hasProfilePhoto: boolean;
 }
@@ -29,7 +31,7 @@ export const uploadEmployeeProfilePhoto = async ({
   imageUri,
   fileName,
   mimeType,
-}: UploadEmployeeProfilePhotoParams) => {
+}: UploadEmployeeProfilePhotoParams): Promise<void> => {
   const formData = new FormData();
   const resolvedFileName = fileName ?? `profile-${Date.now()}.jpg`;
   const resolvedMimeType = mimeType ?? "image/jpeg";
@@ -40,15 +42,12 @@ export const uploadEmployeeProfilePhoto = async ({
     type: resolvedMimeType,
   } as any);
 
-  const response = await api.patch(
-    `/employees/${employeeId}/profile-photo`,
-    formData,
-    {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-    },
-  );
-
-  return response.data;
+  // 204 sem corpo. O axios define o boundary do multipart sozinho.
+  await api.patch(`/employees/${employeeId}/profile-photo`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
 };
+
+/** URL da foto (GET binário, exige o header Authorization). */
+export const employeeProfilePhotoPath = (employeeId: string) =>
+  `/employees/${employeeId}/profile-photo`;

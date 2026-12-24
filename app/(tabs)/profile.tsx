@@ -10,54 +10,75 @@ import {
   Alert,
   Image,
 } from "react-native";
-import { LogOut, AlertCircle, Bell, ChevronRight } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LogOut, AlertCircle } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
-import {
-  Colors,
-  Spacing,
-  BorderRadius,
-  Fonts,
-  FontSizes,
-  Shadows,
-  IconSizes,
-} from "@/src/constants/Styles";
-import { useRouter } from "expo-router";
-import Constants from "expo-constants";
+import { Colors, Spacing, BorderRadius, Fonts } from "@/src/constants/Styles";
 import { Button } from "@/components/ui/Button";
+import { InlineNotice } from "@/components/ui/Brand";
+import {
+  BellIcon,
+  ChevronRightIcon,
+  LockIcon,
+  LogoutIcon,
+  StoreIcon,
+} from "@/components/ui/Icons";
 import { authStorage } from "@/src/api/authStorage";
+import { getApiErrorMessage } from "@/src/api/errors";
+import { endSession } from "@/src/api/session";
 import {
   useEmployeeById,
+  useEmployeePhotoSource,
   useUploadEmployeeProfilePhoto,
 } from "@/src/api/hooks/useEmployee";
-import { useEmployeeLabelsPage } from "@/src/api/hooks/useLabels";
+import { useLabelsCount } from "@/src/api/hooks/useLabels";
+import { monthLabelsFilter } from "@/src/utils/periods";
+import { LoadingState } from "@/components/ui/LoadingState";
 
+// Ajuda e suporte saiu do app (ajuste 7.4): o suporte fica na Web Loja.
+const SETTINGS = [
+  {
+    id: "notifications",
+    label: "Notificações",
+    Icon: BellIcon,
+    // Ajuste 7.2: formato da tela de avisos aguarda aprovação da proposta.
+    message: "Notificações: disponível em breve",
+  },
+  {
+    id: "password",
+    label: "Trocar senha",
+    Icon: LockIcon,
+    // Ajuste 7.3: o funcionário não troca a própria senha.
+    message: "Para trocar sua senha, fale com o administrador da sua loja.",
+  },
+] as const;
+
+/** P09 Perfil. */
 export default function ProfileScreen() {
-  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
   const [username, setUsername] = useState("Usuário");
   const [employeeId, setEmployeeId] = useState("");
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [profileImageUri, setProfileImageUri] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const { mutateAsync: uploadProfilePhoto, isPending: isUploadingPhoto } =
     useUploadEmployeeProfilePhoto();
-  const { data: employee } = useEmployeeById(employeeId);
-  const { data: labelsPage } = useEmployeeLabelsPage(employeeId, 1, 1);
+  const employeeQuery = useEmployeeById(employeeId);
+  const employee = employeeQuery.data;
+  const photoSource = useEmployeePhotoSource(employeeId, employee?.hasProfilePhoto);
+  // Correção 3: mesmo filtro (e mesmo cache) do "Mês" do Histórico (P08).
+  const monthQuery = useLabelsCount(monthLabelsFilter(employeeId), !!employeeId);
+  const totalQuery = useLabelsCount({ EmployeeId: employeeId }, !!employeeId);
+  const monthCount = monthQuery.data;
+  const totalCount = totalQuery.data;
 
   useEffect(() => {
-    const loadProfileData = async () => {
-      const storedUsername = await authStorage.getUsername();
-      const storedUserId = await authStorage.getUserId();
-
-      if (storedUsername) {
-        setUsername(storedUsername);
-      }
-
-      if (storedUserId) {
-        setEmployeeId(storedUserId);
-      }
-    };
-
-    loadProfileData();
+    Promise.all([
+      authStorage.getUsername().then((stored) => stored && setUsername(stored)),
+      authStorage.getUserId().then((stored) => stored && setEmployeeId(stored)),
+    ]).finally(() => setIsLoadingUser(false));
   }, []);
 
   const handleLogoutPress = () => {
@@ -79,16 +100,12 @@ export default function ProfileScreen() {
     });
   };
 
-  const handleConfirmLogout = async () => {
-    try {
-      await authStorage.clear();
-      handleCloseModal();
-      setTimeout(() => {
-        router.replace("/(auth)/login");
-      }, 200);
-    } catch (error) {
-      console.error("Erro ao fazer logout:", error);
-    }
+  // Limpa token e cache; o layout raiz leva de volta ao login.
+  const handleConfirmLogout = () => {
+    handleCloseModal();
+    setTimeout(() => {
+      endSession();
+    }, 200);
   };
 
   const handlePickProfileImage = async () => {
@@ -102,7 +119,6 @@ export default function ProfileScreen() {
     }
 
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    console.log("[ProfilePhoto] permissionResult:", permissionResult);
     if (!permissionResult.granted) {
       Alert.alert("Permissão necessária", "Permita o acesso à galeria para escolher uma foto.");
       return;
@@ -116,125 +132,122 @@ export default function ProfileScreen() {
     });
 
     if (result.canceled || !result.assets?.length) {
-      console.log("[ProfilePhoto] seleção cancelada pelo usuário");
       return;
     }
 
     const asset = result.assets[0];
-    console.log("[ProfilePhoto] asset selecionado:", {
-      uri: asset.uri,
-      fileName: asset.fileName,
-      mimeType: asset.mimeType,
-      fileSize: asset.fileSize,
-      width: asset.width,
-      height: asset.height,
-    });
-
+    const previousUri = profileImageUri;
+    // Mostra a foto nova na hora; volta a anterior se o envio falhar.
+    setProfileImageUri(asset.uri);
     try {
-      setProfileImageUri(asset.uri);
-
-      const payload = {
+      await uploadProfilePhoto({
         employeeId,
         imageUri: asset.uri,
         fileName: asset.fileName ?? `profile-${Date.now()}.jpg`,
         mimeType: asset.mimeType ?? "image/jpeg",
-      };
-      console.log("[ProfilePhoto] enviando upload com payload:", payload);
-
-      const uploadResponse = await uploadProfilePhoto(payload);
-      console.log("[ProfilePhoto] upload sucesso:", uploadResponse);
-    } catch (error: any) {
-      console.log("[ProfilePhoto] upload erro (raw):", error);
-      console.log("[ProfilePhoto] upload erro response:", error?.response?.data);
-      console.log("[ProfilePhoto] upload erro status:", error?.response?.status);
-      const message =
-        error?.response?.data?.message ?? "Não foi possível enviar a foto de perfil.";
-      Alert.alert("Erro no envio", message);
+      });
+    } catch (error) {
+      setProfileImageUri(previousUri);
+      Alert.alert(
+        "Erro no envio",
+        getApiErrorMessage(error, "Não foi possível enviar a foto de perfil."),
+      );
     }
   };
 
+  const displayName = employee?.name ?? username;
+  const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+  const storeName = employee?.companyName ?? "—";
+
+  // Correção 4: só abre o perfil com nome, loja e contadores prontos (se uma
+  // consulta falhar, mostra a tela com o que tiver em vez de travar aqui).
+  const isLoadingProfile =
+    isLoadingUser ||
+    (!!employeeId &&
+      [employeeQuery, monthQuery, totalQuery].some((q) => q.isPending && !q.isError));
+  if (isLoadingProfile) {
+    return <LoadingState message="Carregando perfil..." />;
+  }
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.content, { paddingTop: 24 }]}
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.profileCard}>
-          <View style={styles.avatarContainer}>
-            <TouchableOpacity
-              style={styles.avatar}
-              activeOpacity={0.85}
-              onPress={handlePickProfileImage}
-              disabled={isUploadingPhoto}
-            >
-              {profileImageUri ? (
-                <Image source={{ uri: profileImageUri }} style={styles.avatarImage} />
-              ) : (
-                <View style={styles.avatarIcon}>
-                  <View style={styles.avatarIconHead} />
-                  <View style={styles.avatarIconBody} />
-                </View>
-              )}
-            </TouchableOpacity>
-            <Text style={styles.avatarHint}>
-              {isUploadingPhoto ? "Enviando foto..." : "Toque para alterar foto"}
-            </Text>
-          </View>
-
-          <Text style={styles.userName}>{username}</Text>
-
-          <View style={styles.statsContainer}>
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Loja atual</Text>
-              <Text style={styles.statValue}>
-                {employee?.companyName ?? "—"}
-              </Text>
-            </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Etiquetas emitidas</Text>
-              <Text style={styles.statValue}>
-                {labelsPage?.totalCount ?? "—"}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <Text style={styles.sectionHeading}>Configuração</Text>
-        <View style={styles.menuCard}>
-          <TouchableOpacity style={styles.menuItem} activeOpacity={0.7}>
-            <View style={styles.menuIconContainer}>
-              <Bell color={Colors.textSecondary} size={IconSizes.sm} />
-            </View>
-            <Text style={styles.menuText}>Notificação</Text>
-            <ChevronRight color={Colors.textLight} size={IconSizes.sm} />
+          <TouchableOpacity
+            style={styles.avatar}
+            activeOpacity={0.85}
+            onPress={handlePickProfileImage}
+            disabled={isUploadingPhoto}
+            accessibilityRole="button"
+            accessibilityLabel="Trocar foto"
+          >
+            {profileImageUri || photoSource ? (
+              <Image
+                source={profileImageUri ? { uri: profileImageUri } : photoSource!}
+                style={styles.avatarImage}
+              />
+            ) : (
+              <Text style={styles.avatarInitial}>{initial}</Text>
+            )}
           </TouchableOpacity>
-        </View>
-
-        <View style={styles.bottomActions}>
-          <Button
-            title="Sair do perfil"
-            variant="secondary"
-            onPress={handleLogoutPress}
-            icon={
-              <LogOut color={Colors.primary} size={IconSizes.sm} strokeWidth={2.5} />
-            }
-          />
-        </View>
-
-        <View style={styles.footer}>
-          <Image
-            source={require("@/assets/images/ed-wordmark-azul.png")}
-            style={styles.wordmark}
-            resizeMode="contain"
-            accessibilityLabel="Etiqueta Digital"
-          />
-          <Text style={styles.versionText}>
-            Versão {Constants.expoConfig?.version ?? "—"}
+          <Text style={styles.name}>{displayName}</Text>
+          <Text style={styles.role}>
+            {isUploadingPhoto ? "Enviando foto..." : `Funcionário · ${storeName}`}
           </Text>
+          <View style={styles.stats}>
+            <View style={styles.stat}>
+              <Text style={styles.statNumber}>{monthCount ?? "–"}</Text>
+              <Text style={styles.statLabel}>etiquetas este mês</Text>
+            </View>
+            <View style={styles.stat}>
+              <Text style={styles.statNumber}>{totalCount ?? "–"}</Text>
+              <Text style={styles.statLabel}>etiquetas no total</Text>
+            </View>
+          </View>
         </View>
+
+        <View style={styles.storeCard} accessibilityLabel={`Loja atual: ${storeName}`}>
+          <View style={styles.storeIcon}>
+            <StoreIcon size={20} color="#FFFFFF" />
+          </View>
+          <View style={styles.storeText}>
+            <Text style={styles.storeLabel}>LOJA ATUAL</Text>
+            <Text style={styles.storeName}>{storeName}</Text>
+          </View>
+        </View>
+
+        <View style={styles.settings}>
+          {SETTINGS.map(({ id, label, Icon }, index) => (
+            <TouchableOpacity
+              key={id}
+              style={[styles.settingRow, index > 0 && styles.rowBorder]}
+              activeOpacity={0.7}
+              onPress={() => setNotice(id)}
+              accessibilityRole="button"
+            >
+              <Icon size={22} color={Colors.primary} strokeWidth={2} />
+              <Text style={styles.settingText}>{label}</Text>
+              <ChevronRightIcon size={18} color={Colors.textSecondary} />
+            </TouchableOpacity>
+          ))}
+        </View>
+        {notice === "notifications" && <InlineNotice text={SETTINGS[0].message} />}
+        {notice === "password" && (
+          <Text style={styles.passwordMessage} accessibilityRole="alert">
+            {SETTINGS[1].message}
+          </Text>
+        )}
+
+        <Button
+          title="Sair"
+          variant="dark"
+          onPress={handleLogoutPress}
+          icon={<LogoutIcon size={20} color="#FFFFFF" />}
+          style={styles.logout}
+        />
       </ScrollView>
 
       <Modal
@@ -243,14 +256,7 @@ export default function ProfileScreen() {
         animationType="none"
         onRequestClose={handleCloseModal}
       >
-        <Animated.View
-          style={[
-            styles.modalOverlay,
-            {
-              opacity: fadeAnim,
-            },
-          ]}
-        >
+        <Animated.View style={[styles.modalOverlay, { opacity: fadeAnim }]}>
           <TouchableOpacity
             style={styles.modalBackdrop}
             activeOpacity={1}
@@ -273,20 +279,17 @@ export default function ProfileScreen() {
               },
             ]}
           >
-            {/* Ícone de alerta */}
             <View style={styles.modalIconContainer}>
               <View style={styles.modalIconCircle}>
-                <AlertCircle color="#DC2626" size={40} strokeWidth={2} />
+                <AlertCircle color={Colors.error} size={40} strokeWidth={2} />
               </View>
             </View>
 
-            {/* Título e descrição */}
-            <Text style={styles.modalTitle}>Sair do Perfil</Text>
+            <Text style={styles.modalTitle}>Sair do perfil</Text>
             <Text style={styles.modalDescription}>
               Tem certeza que deseja sair? Você precisará fazer login novamente.
             </Text>
 
-            {/* Botões */}
             <View style={styles.modalButtons}>
               <Button
                 title="Cancelar"
@@ -314,219 +317,190 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
+  content: {
     flexGrow: 1,
-    padding: Spacing.lg,
-    paddingTop: 90,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    gap: 16,
   },
-
   profileCard: {
     backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 24,
+    padding: 22,
     alignItems: "center",
-    ...Shadows.card,
-  },
-
-  avatarContainer: {
-    marginBottom: Spacing.md,
+    gap: 10,
   },
   avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     backgroundColor: Colors.badgeNeutral,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 4,
-    borderColor: Colors.cardBg,
-    ...Shadows.button,
+    overflow: "hidden",
   },
   avatarImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 60,
+    width: 88,
+    height: 88,
   },
-  avatarIcon: {
-    alignItems: "center",
+  avatarInitial: {
+    fontFamily: Fonts.display,
+    fontSize: 34,
+    color: Colors.primary,
   },
-  avatarIconHead: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.textSecondary,
-    marginBottom: 4,
+  name: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.44,
+    color: Colors.textPrimary,
+    textAlign: "center",
   },
-  avatarIconBody: {
-    width: 48,
-    height: 32,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    backgroundColor: Colors.textSecondary,
-  },
-  avatarHint: {
-    marginTop: Spacing.sm,
+  role: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
+    fontSize: 14,
     color: Colors.textSecondary,
     textAlign: "center",
   },
-
-  userName: {
-    fontSize: FontSizes.xl,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.lg,
-  },
-
-  statsContainer: {
+  stats: {
+    alignSelf: "stretch",
     flexDirection: "row",
-    width: "100%",
-    gap: Spacing.md,
+    gap: 10,
+    marginTop: 6,
   },
-  statItem: {
+  stat: {
     flex: 1,
-    alignItems: "center",
+    backgroundColor: Colors.badgeNeutral,
+    borderRadius: 16,
+    padding: 12,
+  },
+  statNumber: {
+    fontFamily: Fonts.display,
+    fontSize: 26,
+    color: Colors.textPrimary,
   },
   statLabel: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
+    fontSize: 13,
     color: Colors.textSecondary,
-    textAlign: "center",
-    marginBottom: 4,
   },
-  statValue: {
-    fontSize: FontSizes.xxl,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: 2,
-  },
-  statDivider: {
-    width: 1,
-    backgroundColor: Colors.border,
-    marginVertical: Spacing.sm,
-  },
-
-  bottomActions: {
-    marginTop: "auto",
-    paddingBottom: Spacing.sm,
-  },
-  sectionHeading: {
-    fontSize: FontSizes.md,
-    fontFamily: Fonts.heading,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.sm,
-  },
-
-  menuCard: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    ...Shadows.card,
-  },
-  menuItem: {
+  storeCard: {
     flexDirection: "row",
     alignItems: "center",
-    padding: Spacing.md,
+    gap: 12,
+    backgroundColor: Colors.badgeDark,
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
-  menuIconContainer: {
+  storeIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.badgeNeutral,
+    borderRadius: 12,
+    backgroundColor: Colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
   },
-  menuText: {
-    fontSize: FontSizes.md,
-    fontFamily: Fonts.bodyMedium,
-    color: Colors.textPrimary,
+  storeText: {
     flex: 1,
+    gap: 2,
   },
-  menuDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginHorizontal: Spacing.md,
+  storeLabel: {
+    fontFamily: Fonts.heading,
+    fontSize: 11,
+    letterSpacing: 2.64,
+    color: Colors.success,
   },
-
-  footer: {
+  storeName: {
+    fontFamily: Fonts.bodyBold,
+    fontSize: 16,
+    color: "#FFFFFF",
+  },
+  settings: {
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 20,
+    overflow: "hidden",
+  },
+  settingRow: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.sm,
-    gap: Spacing.xs,
+    gap: 14,
+    minHeight: 56,
+    paddingHorizontal: 16,
   },
-  wordmark: {
-    width: 160,
-    height: 39,
+  rowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
   },
-  versionText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.xs,
-    color: Colors.textLight,
+  settingText: {
+    flex: 1,
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 16,
+    color: Colors.textPrimary,
+  },
+  passwordMessage: {
+    fontFamily: Fonts.bodySemibold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: Colors.textPrimary,
+    textAlign: "center",
+  },
+  logout: {
+    marginTop: "auto",
+    minHeight: 54,
   },
 
-  // Estilos do Modal Moderno
   modalOverlay: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
   },
   modalBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: Colors.overlay,
   },
   modalContent: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 24,
-    padding: Spacing.xl,
-    marginHorizontal: Spacing.lg,
-    width: "85%",
+    backgroundColor: Colors.cardBg,
+    borderRadius: BorderRadius.xxl,
+    padding: Spacing.lg,
+    width: "88%",
     maxWidth: 400,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
   },
   modalIconContainer: {
     alignItems: "center",
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   modalIconCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: "#FDECEC",
     alignItems: "center",
     justifyContent: "center",
   },
   modalTitle: {
-    fontSize: 24,
-    fontFamily: Fonts.heading,
-    color: "#00020E",
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.9,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
     textAlign: "center",
     marginBottom: Spacing.sm,
   },
   modalDescription: {
     fontFamily: Fonts.body,
-    fontSize: FontSizes.md,
-    color: "#64748B",
+    fontSize: 16,
+    color: Colors.textSecondary,
     textAlign: "center",
     lineHeight: 22,
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.lg,
   },
   modalButtons: {
     flexDirection: "row",
-    gap: Spacing.md,
+    gap: 12,
   },
   modalButton: {
     flex: 1,

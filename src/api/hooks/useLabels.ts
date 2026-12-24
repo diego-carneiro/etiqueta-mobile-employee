@@ -8,44 +8,36 @@ import {
   createLabel,
   getLabels,
   getLabelsByVehicleId,
-  getLabelsLookup,
   type CreateLabelParams,
+  type LabelsQueryParams,
 } from "../services/labelsService";
 import { queryKeys } from "../queryKeys";
+import { normalizePlate } from "./useVehicles";
 
-export const useEmployeeLabelsPage = (
-  employeeId: string,
-  page: number,
-  pageSize: number,
-) =>
+/**
+ * Quantidade de etiquetas de um filtro (ex.: loja + desde hoje), lida do
+ * totalCount da primeira página com uma etiqueta só.
+ */
+export const useLabelsCount = (filter: LabelsQueryParams, enabled = true) =>
   useQuery({
-    queryKey: queryKeys.labels.byEmployee(employeeId, page, pageSize),
-    queryFn: () =>
-      getLabels({ EmployeeId: employeeId }, { page, pageSize }),
-    enabled: !!employeeId,
+    queryKey: queryKeys.labels.count(filter),
+    queryFn: () => getLabels(filter, { page: 1, pageSize: 1 }),
+    select: (page) => page.totalCount,
+    enabled,
   });
 
-const EMPLOYEE_LABELS_PAGE_SIZE = 10;
+const LABELS_PAGE_SIZE = 20;
 
-/** Histórico do funcionário (com nome do cliente), com filtro opcional de placa. */
-export const useEmployeeLabelsLookupInfinite = (
-  employeeId: string,
-  licensePlate: string,
-) =>
+/** Lista paginada de etiquetas (P08: etiquetas da loja no período). */
+export const useLabelsInfinite = (filter: LabelsQueryParams, enabled = true) =>
   useInfiniteQuery({
-    queryKey: queryKeys.labels.lookup(employeeId, licensePlate),
+    queryKey: queryKeys.labels.list(filter),
     queryFn: ({ pageParam }) =>
-      getLabelsLookup(
-        {
-          EmployeeId: employeeId,
-          ...(licensePlate ? { LicensePlate: licensePlate } : {}),
-        },
-        { page: pageParam, pageSize: EMPLOYEE_LABELS_PAGE_SIZE },
-      ),
+      getLabels(filter, { page: pageParam, pageSize: LABELS_PAGE_SIZE }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined,
-    enabled: !!employeeId,
+    enabled,
   });
 
 export const useLabelsByVehicleId = (vehicleId: string) =>
@@ -67,15 +59,29 @@ export const useCreateLabel = () => {
   return useMutation({
     mutationFn: ({ vehicleId, params }: CreateLabelVariables) =>
       createLabel(vehicleId, params),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.labels.byVehicle(variables.vehicleId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.vehicles.byPlate(variables.licensePlate),
-      });
-      queryClient.invalidateQueries({ queryKey: ["labels", "employee"] });
-      queryClient.invalidateQueries({ queryKey: ["labels", "lookup"] });
-    },
+    // Devolve a promise: o mutateAsync só resolve depois que o carro (P03) e
+    // as listas já foram recarregados, então "Ver este carro" abre atualizado.
+    onSuccess: (_data, variables) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.labels.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.customers.all }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.vehicles.byPlate(normalizePlate(variables.licensePlate)),
+        }),
+      ]),
   });
 };
+
+/**
+ * Placas das etiquetas mais recentes de um filtro, sem repetir (P02:
+ * "Últimas placas" do funcionário logado).
+ */
+export const useRecentPlates = (filter: LabelsQueryParams, max: number, enabled = true) =>
+  useQuery({
+    queryKey: queryKeys.labels.list({ ...filter, recentPlates: max }),
+    queryFn: () => getLabels(filter, { page: 1, pageSize: max * 5 }),
+    select: (page) =>
+      [...new Set(page.data.map((label) => label.vehicleLicensePlate).filter(Boolean))]
+        .slice(0, max) as string[],
+    enabled,
+  });

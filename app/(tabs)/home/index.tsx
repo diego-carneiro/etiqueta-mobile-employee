@@ -1,183 +1,220 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
-  Image,
-  Platform,
-  SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import { authStorage } from "@/src/api/authStorage";
-import { useVehicleByLicensePlate } from "@/src/api/hooks/useVehicles";
-import { getCustomerById } from "@/src/api/services/customerService";
+import { getApiErrorMessage } from "@/src/api/errors";
+import { useEmployeeById } from "@/src/api/hooks/useEmployee";
+import { useLabelsCount, useRecentPlates } from "@/src/api/hooks/useLabels";
 import {
-  BorderRadius,
-  Colors,
-  Fonts,
-  FontSizes,
-  Shadows,
-  Spacing,
-} from "@/src/constants/Styles";
+  isNotFoundError,
+  normalizePlate,
+  useVehiclesByPlates,
+  vehicleByPlateQuery,
+} from "@/src/api/hooks/useVehicles";
+import { ApprovalStatus, type Vehicle } from "@/src/api/services/vehiclesService";
+import { Colors, Fonts } from "@/src/constants/Styles";
+import { useLightStatusBar } from "@/src/hooks/useLightStatusBar";
+import { firstName, formatVehicleName } from "@/src/utils/format";
+import { getNextChange } from "@/src/utils/nextChange";
+import { todayStart } from "@/src/utils/periods";
 import { Button } from "@/components/ui/Button";
-
-const normalizePlate = (value: string) =>
-  value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 7);
+import { Card, SectionLabel } from "@/components/ui/Brand";
+import { SearchIcon } from "@/components/ui/Icons";
+import { Plate, plateInputTextStyle } from "@/components/ui/Plate";
+import { StatusPill } from "@/components/ui/StatusRing";
 
 const isPlateValid = (value: string) => {
   const normalized = normalizePlate(value);
-
-  const mercosulPattern = /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/;
-  const oldPattern = /^[A-Z]{3}[0-9]{4}$/;
-
-  return mercosulPattern.test(normalized) || oldPattern.test(normalized);
+  return /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(normalized) || /^[A-Z]{3}[0-9]{4}$/.test(normalized);
 };
 
-export default function HomeScreen() {
+/** P02 Buscar placa. */
+export default function SearchPlateScreen() {
   const router = useRouter();
-  const [username, setUsername] = useState("Usuário");
-  const [licensePlateInput, setLicensePlateInput] = useState("");
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  useLightStatusBar();
+
+  const [employeeId, setEmployeeId] = useState("");
+  const [username, setUsername] = useState("");
+  const [plateInput, setPlateInput] = useState("");
+  const [searchingPlate, setSearchingPlate] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadUsername = async () => {
-      const storedUsername = await authStorage.getUsername();
-
-      if (storedUsername) {
-        setUsername(storedUsername);
-      }
-    };
-
-    loadUsername();
+    authStorage.getUserId().then((id) => setEmployeeId(id ?? ""));
+    authStorage.getUsername().then((name) => setUsername(name ?? ""));
   }, []);
 
-  const normalizedPlate = useMemo(
-    () => normalizePlate(licensePlateInput),
-    [licensePlateInput],
+  const { data: employee } = useEmployeeById(employeeId);
+  // Ajustes 2.2 e 2.3: só o que o funcionário logado registrou.
+  const { data: todayCount } = useLabelsCount(
+    { EmployeeId: employeeId, DateFrom: todayStart() },
+    !!employeeId,
   );
+  const { data: recents = [] } = useRecentPlates({ EmployeeId: employeeId }, 4, !!employeeId);
+  const recentVehicles = useVehiclesByPlates(recents);
 
-  const { refetch: searchVehicle, isFetching } = useVehicleByLicensePlate(
-    normalizedPlate,
-    { enabled: false },
-  );
+  const greetingName = firstName(employee?.name ?? username) || "Usuário";
 
-  const handlePlateChange = (value: string) => {
-    setLicensePlateInput(normalizePlate(value));
-  };
-
-  const handleSearchPlate = async () => {
-    if (!isPlateValid(licensePlateInput)) {
-      Alert.alert(
-        "Placa inválida",
-        "Informe uma placa válida nos formatos ABC1234 ou ABC1D23.",
-      );
+  const openPlate = async (rawPlate: string) => {
+    const plate = normalizePlate(rawPlate);
+    if (!isPlateValid(plate)) {
+      Alert.alert("Placa inválida", "Informe uma placa nos formatos ABC1234 ou ABC1D23.");
       return;
     }
 
-    const { data, error } = await searchVehicle();
-
-    if (error) {
-      Alert.alert(
-        "Não encontrado",
-        "Não foi possível localizar veículo para a placa informada.",
-      );
-      return;
-    }
-
-    if (!data) {
-      Alert.alert("Sem dados", "Nenhum veículo retornado para esta placa.");
-      return;
-    }
-
-    if (!data.customerId) {
-      Alert.alert(
-        "Cliente não identificado",
-        "O veículo retornado não possui customerId para consulta.",
-      );
-      return;
-    }
-
-    let customerName = "Cliente";
+    setSearchingPlate(plate);
     try {
-      const customer = await getCustomerById(data.customerId);
-      customerName = customer.name;
-    } catch {
-      Alert.alert(
-        "Erro ao carregar cliente",
-        "Veículo encontrado, mas não foi possível buscar os dados do cliente.",
-      );
-      return;
-    }
+      let vehicle: Vehicle;
+      try {
+        vehicle = await queryClient.fetchQuery({
+          ...vehicleByPlateQuery(plate, { trackSearch: true }),
+          staleTime: 0,
+        });
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          router.push({ pathname: "/home/not-found", params: { licensePlate: plate } });
+        } else {
+          Alert.alert(
+            "Erro na busca",
+            getApiErrorMessage(error, "Não foi possível buscar a placa. Tente de novo."),
+          );
+        }
+        return;
+      }
 
-    router.push({
-      pathname: "/home/customer-info",
-      params: {
-        customerId: data.customerId,
-        customerName,
-        vehicleId: data.id,
-        licensePlate: data.licensePlate,
-        vehicleModel: data.model,
-      },
-    });
+      if (vehicle.approvalStatus === ApprovalStatus.WaitingApproval) {
+        router.push({ pathname: "/home/approve", params: { licensePlate: plate } });
+      } else {
+        router.push({ pathname: "/home/customer-info", params: { licensePlate: plate } });
+      }
+    } finally {
+      setSearchingPlate(null);
+    }
   };
+
+  const isSearching = searchingPlate !== null;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Image
-          source={require("@/assets/images/ed-isotipo-azul.png")}
-          style={styles.isotipo}
-          resizeMode="contain"
-          accessibilityLabel="Etiqueta Digital"
-        />
-        <Text style={styles.headerSubtitle}>Bem-vindo de volta,</Text>
-        <Text style={styles.headerTitle}>{username}</Text>
+    <View style={styles.container}>
+      <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
+        <Text style={styles.hello}>Olá, {greetingName}</Text>
+        <Text style={styles.store} numberOfLines={1}>
+          {employee?.companyName ?? " "}
+        </Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Buscar veículo</Text>
-          <Text style={styles.cardSubtitle}>
-            Digite a placa para ver o painel do veículo
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Card style={styles.searchCard}>
+          <Text style={styles.question} nativeID="plate-label">
+            Qual a placa do carro?
           </Text>
-          <View style={styles.plateWrapper}>
-            <View style={styles.plateTopBar}>
-              <Text style={styles.plateCountry}>BRASIL</Text>
-              <View style={styles.flag}>
-                <View style={styles.flagDiamond} />
-              </View>
-            </View>
-
-            <View style={styles.plateBody}>
-              <TextInput
-                value={licensePlateInput}
-                onChangeText={handlePlateChange}
-                placeholder="ABC1D23"
-                placeholderTextColor="#6B7280"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                autoComplete="off"
-                importantForAutofill="no"
-                keyboardType="default"
-                maxLength={7}
-                style={styles.plateInput}
-                editable={!isFetching}
-              />
-            </View>
-          </View>
-
+          <Plate fullWidth>
+            <TextInput
+              value={plateInput}
+              onChangeText={(value) => setPlateInput(normalizePlate(value))}
+              placeholder="ABC1D23"
+              placeholderTextColor={Colors.inputBorder}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              autoComplete="off"
+              importantForAutofill="no"
+              maxLength={7}
+              style={styles.plateInput}
+              editable={!isSearching}
+              accessibilityLabelledBy="plate-label"
+              onSubmitEditing={() => openPlate(plateInput)}
+              returnKeyType="search"
+            />
+          </Plate>
           <Button
             title="Buscar placa"
-            onPress={handleSearchPlate}
-            loading={isFetching}
-            disabled={!isPlateValid(licensePlateInput)}
-            style={styles.searchButton}
+            icon={<SearchIcon />}
+            onPress={() => openPlate(plateInput)}
+            loading={isSearching && searchingPlate === normalizePlate(plateInput)}
+            disabled={!isPlateValid(plateInput) || isSearching}
           />
+        </Card>
 
+        <View style={styles.todayCard}>
+          <Text style={styles.todayNumber}>{todayCount ?? "–"}</Text>
+          <Text style={styles.todayText}>
+            {todayCount === 1
+              ? "etiqueta registrada hoje por você"
+              : "etiquetas registradas hoje por você"}
+          </Text>
         </View>
-      </View>
-    </SafeAreaView>
+
+        {recents.length > 0 && (
+          <View style={styles.recents}>
+            <SectionLabel>ÚLTIMAS PLACAS</SectionLabel>
+            {recents.map((plate, index) => (
+              <RecentRow
+                key={plate}
+                plate={plate}
+                vehicle={recentVehicles[index]?.data}
+                notFound={isNotFoundError(recentVehicles[index]?.error)}
+                disabled={isSearching}
+                onPress={() => openPlate(plate)}
+              />
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function RecentRow({
+  plate,
+  vehicle,
+  notFound,
+  disabled,
+  onPress,
+}: {
+  plate: string;
+  vehicle?: Vehicle;
+  notFound: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const carName = vehicle ? formatVehicleName(vehicle) : notFound ? "Sem cadastro" : "…";
+  return (
+    <TouchableOpacity
+      style={styles.recentRow}
+      activeOpacity={0.7}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`Placa ${plate}, ${carName}`}
+    >
+      <Text style={styles.recentPlate}>{plate}</Text>
+      <Text style={styles.recentCar} numberOfLines={1}>
+        {carName}
+      </Text>
+      {vehicle &&
+        (vehicle.approvalStatus === ApprovalStatus.WaitingApproval ? (
+          <View style={styles.pendingPill}>
+            <Text style={styles.pendingText}>PENDENTE</Text>
+          </View>
+        ) : (
+          <StatusPill status={getNextChange(vehicle.labels).status} small style={styles.pill} />
+        ))}
+    </TouchableOpacity>
   );
 }
 
@@ -185,112 +222,107 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
   },
   header: {
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.lg,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 20,
+    paddingBottom: 22,
+    gap: 4,
   },
-  isotipo: {
-    height: 48,
-    width: 77,
-    marginBottom: Spacing.lg,
+  hello: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.onDark,
   },
-  headerSubtitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSizes.sm,
-    fontFamily: Fonts.bodyMedium,
-    marginBottom: 2,
-  },
-  headerTitle: {
-    color: Colors.badgeDark,
-    fontSize: FontSizes.xxxl,
-    fontFamily: Fonts.heading,
+  store: {
+    fontFamily: Fonts.display,
+    fontSize: 22,
+    letterSpacing: 0.44,
+    color: "#FFFFFF",
   },
   content: {
-    flex: 1,
-    paddingTop: Spacing.lg,
+    padding: 20,
+    gap: 18,
   },
-  card: {
-    backgroundColor: Colors.cardBg,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    alignItems: "center",
-    ...Shadows.card,
+  searchCard: {
+    padding: 20,
+    gap: 16,
   },
-  cardTitle: {
-    alignSelf: "flex-start",
-    fontFamily: Fonts.heading,
-    fontSize: FontSizes.lg,
-    color: Colors.badgeDark,
-  },
-  cardSubtitle: {
-    alignSelf: "flex-start",
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.sm,
-    color: Colors.textSecondary,
-    marginTop: 2,
-    marginBottom: Spacing.lg,
-  },
-  plateWrapper: {
-    width: "100%",
-    maxWidth: 340,
-    borderRadius: BorderRadius.md,
-    overflow: "hidden",
-    borderWidth: 2,
-    borderColor: "#0F172A",
-    backgroundColor: Colors.cardBg,
-  },
-  plateTopBar: {
-    backgroundColor: "#1E3A8A",
-    height: 22,
-    paddingHorizontal: Spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  plateCountry: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontFamily: Fonts.bodyBold,
-    letterSpacing: 0.8,
-  },
-  flag: {
-    position: "absolute",
-    right: Spacing.sm,
-    width: 12,
-    height: 9,
-    backgroundColor: "#009C3B",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 1,
-  },
-  flagDiamond: {
-    width: 6,
-    height: 6,
-    backgroundColor: "#FFDF00",
-    transform: [{ rotate: "45deg" }],
-  },
-  plateBody: {
-    minHeight: 64,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: Spacing.md,
-    backgroundColor: Colors.cardBg,
+  question: {
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    letterSpacing: 0.72,
+    textTransform: "uppercase",
+    color: Colors.textPrimary,
   },
   plateInput: {
+    ...plateInputTextStyle,
     width: "100%",
-    textAlign: "center",
-    fontSize: 32,
-    letterSpacing: Platform.OS === "ios" ? 6 : 5,
-    color: Colors.badgeDark,
-    fontFamily: Fonts.heading,
-    paddingVertical: Spacing.xs,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
-  searchButton: {
-    marginTop: Spacing.lg,
-    alignSelf: "stretch",
+  todayCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.badgeDark,
+    borderRadius: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  todayNumber: {
+    fontFamily: Fonts.display,
+    fontSize: 30,
+    color: Colors.success,
+  },
+  todayText: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 15,
+    lineHeight: 20,
+    color: Colors.onDark,
+  },
+  recents: {
+    gap: 10,
+  },
+  recentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.cardBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  recentPlate: {
+    minWidth: 104,
+    fontFamily: Fonts.display,
+    fontSize: 18,
+    letterSpacing: 1.8,
+    color: Colors.textPrimary,
+  },
+  recentCar: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: Colors.textSecondary,
+  },
+  pill: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  pendingPill: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.badgeDark,
+  },
+  pendingText: {
+    fontFamily: Fonts.display,
+    fontSize: 11,
+    letterSpacing: 1.3,
+    color: Colors.onDark,
   },
 });
